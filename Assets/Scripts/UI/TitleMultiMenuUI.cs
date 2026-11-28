@@ -113,7 +113,14 @@ namespace KillingMahjong.UI
         private void BackFromFriendPanel()
         {
             if (_isCheckingRoom) return;
-            if (_friendOnly) Close();
+            if (_friendOnly)
+            {
+                // 電話から開いた画面は、開いたときの動きを逆再生してからメニューへ戻す（TitleMultiMenuUI.FriendCall.cs）
+                if (IsFriendCallAnimating) return;
+                if (_friendCall != null && _friendCall.activeSelf && _friendCallMain != null && _friendCallMain.activeSelf)
+                    PlayFriendCallSinkOut(Close);
+                else Close();
+            }
             else ShowModePanel();
         }
 

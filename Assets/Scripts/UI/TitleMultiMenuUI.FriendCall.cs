@@ -288,8 +288,10 @@ namespace KillingMahjong.UI
         private const float FriendCallRiseSeconds = 0.45f;
         /// <summary>どれだけ下から上がってくるか（800x600 基準の px）。</summary>
         private const float FriendCallRiseDistance = 120f;
-        /// <summary>机が登り切ったあと、押せる字が現れるまでの時間（秒）。</summary>
-        private const float FriendCallUiFadeSeconds = 0.2f;
+        /// <summary>押せる字が出始める所（机の動きの何割まで来たら）。机はゆっくり止まるので、6割でほぼ上がり切っている。</summary>
+        private const float FriendCallUiStartAt = 0.6f;
+        /// <summary>押せる字が薄い→濃いになる時間（秒）。</summary>
+        private const float FriendCallUiFadeSeconds = 0.15f;
 
         private RectTransform _friendCallArt;
         private Coroutine _friendCallRise;
@@ -297,9 +299,19 @@ namespace KillingMahjong.UI
         private Vector2 _friendCallArtHome, _friendCallMainHome;
         private bool _hasFriendCallHome;
 
-        private void PlayFriendCallRiseIn()
+        private void PlayFriendCallRiseIn() => PlayFriendCallRise(true, null);
+
+        /// <summary>
+        /// 「もどる」で閉じるときは、開くときの動きを逆再生する（2026-11-28 ユーザー指示）:
+        /// 字が消える → 机が下へ沈みながら薄れる → ぼかした部屋と膜が消えてメニューに戻る（<paramref name="then"/>）。
+        /// </summary>
+        private void PlayFriendCallSinkOut(System.Action then) => PlayFriendCallRise(false, then);
+
+        private bool IsFriendCallAnimating => _friendCallRise != null;
+
+        private void PlayFriendCallRise(bool forward, System.Action then)
         {
-            if (_friendCallArt == null || _friendCallMain == null) return;
+            if (_friendCallArt == null || _friendCallMain == null) { then?.Invoke(); return; }
             if (!_hasFriendCallHome)
             {
                 _friendCallArtHome = _friendCallArt.anchoredPosition;
@@ -307,42 +319,51 @@ namespace KillingMahjong.UI
                 _hasFriendCallHome = true;
             }
             if (_friendCallRise != null) StopCoroutine(_friendCallRise);
-            _friendCallRise = StartCoroutine(FriendCallRiseIn());
+            _friendCallRise = StartCoroutine(FriendCallRise(forward, then));
         }
 
-        private System.Collections.IEnumerator FriendCallRiseIn()
+        /// <summary>開く動きの <paramref name="t"/> 秒目の姿にする（閉じるときは同じ姿を逆の順にたどる）。</summary>
+        private void ApplyFriendCallRise(float t, RawImage artRaw, RectTransform call, CanvasGroup group)
         {
-            var art = _friendCallArt;
-            var artRaw = art.GetComponent<RawImage>();
+            float k = Mathf.Clamp01(t / FriendCallRiseSeconds);
+            float ease = 1f - (1f - k) * (1f - k) * (1f - k); // 最後にゆっくり止まる
+            // ドットの絵なので、2px（元の絵の1ドット）ごとに動かしてにじませない
+            float dy = Mathf.Round(FriendCallRiseDistance * (1f - ease) / 2f) * 2f;
+            _friendCallArt.anchoredPosition = _friendCallArtHome - new Vector2(0f, dy);
+            call.anchoredPosition = _friendCallMainHome;
+            SetFriendCallRiseAlpha(artRaw, null, ease);
+            // 字は机がほぼ上がり切った所から出し始める（2026-11-28 ユーザー「もう少し早くしていい」）
+            group.alpha = Mathf.Clamp01((t - FriendCallRiseSeconds * FriendCallUiStartAt) / FriendCallUiFadeSeconds);
+        }
+
+        private System.Collections.IEnumerator FriendCallRise(bool forward, System.Action then)
+        {
+            var artRaw = _friendCallArt.GetComponent<RawImage>();
             var call = _friendCallMain.GetComponent<RectTransform>();
             var group = _friendCallMain.GetComponent<CanvasGroup>();
             if (group == null) group = _friendCallMain.AddComponent<CanvasGroup>();
 
             group.interactable = false; // 動いている間は押させない
-            // 押せる字（Call）は元の位置で消しておき、机が登り切ってから現れる（2026-11-28 ユーザー指示）
-            call.anchoredPosition = _friendCallMainHome;
-            group.alpha = 0f;
-            for (float t = 0f; t < FriendCallRiseSeconds; t += Time.unscaledDeltaTime)
+            float total = Mathf.Max(FriendCallRiseSeconds, FriendCallRiseSeconds * FriendCallUiStartAt + FriendCallUiFadeSeconds);
+            // 1コマが重かったとき（押した直後の処理落ちなど）に動きが丸ごと飛ばないよう、1コマで進める時間に上限をつける
+            for (float e = 0f; e < total; e += Mathf.Min(Time.unscaledDeltaTime, 1f / 30f))
             {
-                float k = Mathf.Clamp01(t / FriendCallRiseSeconds);
-                float ease = 1f - (1f - k) * (1f - k) * (1f - k); // 最後にゆっくり止まる
-                // ドットの絵なので、2px（元の絵の1ドット）ごとに動かしてにじませない
-                float dy = Mathf.Round(FriendCallRiseDistance * (1f - ease) / 2f) * 2f;
-                art.anchoredPosition = _friendCallArtHome - new Vector2(0f, dy);
-                SetFriendCallRiseAlpha(artRaw, null, ease);
+                ApplyFriendCallRise(forward ? e : total - e, artRaw, call, group);
                 yield return null;
             }
-            art.anchoredPosition = _friendCallArtHome;
-            SetFriendCallRiseAlpha(artRaw, null, 1f);
-
-            for (float t = 0f; t < FriendCallUiFadeSeconds; t += Time.unscaledDeltaTime)
-            {
-                group.alpha = Mathf.Clamp01(t / FriendCallUiFadeSeconds);
-                yield return null;
-            }
-            group.alpha = 1f;
-            group.interactable = true;
+            ApplyFriendCallRise(forward ? total : 0f, artRaw, call, group);
             _friendCallRise = null;
+            if (forward)
+            {
+                group.interactable = true;
+            }
+            else
+            {
+                // 次に開くときのために、元の位置・濃さへ戻してから閉じる
+                ApplyFriendCallRise(total, artRaw, call, group);
+                group.interactable = true;
+                then?.Invoke();
+            }
         }
 
         private static void SetFriendCallRiseAlpha(RawImage art, CanvasGroup call, float alpha)
