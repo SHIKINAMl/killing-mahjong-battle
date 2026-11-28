@@ -282,16 +282,17 @@ namespace KillingMahjong.UI
         // ---- 開くときの動き（2026-11-28 プランナー「画面下から上にフェードインする形式で画面遷移」）----
         //
         // ユーザー: 電話などが乗っている机（Art）だけが下からフェードインする。ぼかした部屋と黒い膜は最初から出しておく。
-        // 机の上に重ねた押せる字（Call）は、机が登り切ってから現れる。
+        // 机の上に重ねた押せる字（Call）は動かさず、机がほぼ上がった所でその場にぱっと出す（閉じるときはぱっと消える）。
 
         /// <summary>動く時間（秒）。</summary>
-        private const float FriendCallRiseSeconds = 0.45f;
+        private const float FriendCallRiseSeconds = 0.3f; // 2026-11-28 ユーザー「もう少し早く」で 0.45 → 0.3
         /// <summary>どれだけ下から上がってくるか（800x600 基準の px）。</summary>
         private const float FriendCallRiseDistance = 120f;
-        /// <summary>押せる字が出始める所（机の動きの何割まで来たら）。2026-11-28 ユーザー「もうちょっと早く」で 0.6 → 0.35。</summary>
-        private const float FriendCallUiStartAt = 0.35f;
-        /// <summary>押せる字が薄い→濃いになる時間（秒）。</summary>
-        private const float FriendCallUiFadeSeconds = 0.15f;
+        /// <summary>
+        /// 押せる字がぱっと出る所（机の動きの何割まで来たら）。字は動かさず、その場に一度に出す（2026-11-28 ユーザー指示）。
+        /// 机はゆっくり止まるので、7割の所ではもう 4px（元の絵の2ドット）しか下にない。
+        /// </summary>
+        private const float FriendCallUiStartAt = 0.7f;
 
         private RectTransform _friendCallArt;
         private Coroutine _friendCallRise;
@@ -330,11 +331,9 @@ namespace KillingMahjong.UI
             // ドットの絵なので、2px（元の絵の1ドット）ごとに動かしてにじませない
             float dy = Mathf.Round(FriendCallRiseDistance * (1f - ease) / 2f) * 2f;
             _friendCallArt.anchoredPosition = _friendCallArtHome - new Vector2(0f, dy);
-            // 字は机の上に描いた物なので、机と一緒に動かす（出始めは机がまだ少し下にある）
-            call.anchoredPosition = _friendCallMainHome - new Vector2(0f, dy);
+            call.anchoredPosition = _friendCallMainHome; // 字は動かさない
             SetFriendCallRiseAlpha(artRaw, null, ease);
-            // 字は机がほぼ上がり切った所から出し始める（2026-11-28 ユーザー「もう少し早くしていい」）
-            group.alpha = Mathf.Clamp01((t - FriendCallRiseSeconds * FriendCallUiStartAt) / FriendCallUiFadeSeconds);
+            group.alpha = t >= FriendCallRiseSeconds * FriendCallUiStartAt ? 1f : 0f; // 薄れさせず、ぱっと出す・消す
         }
 
         private System.Collections.IEnumerator FriendCallRise(bool forward, System.Action then)
@@ -344,8 +343,10 @@ namespace KillingMahjong.UI
             var group = _friendCallMain.GetComponent<CanvasGroup>();
             if (group == null) group = _friendCallMain.AddComponent<CanvasGroup>();
 
-            group.interactable = false; // 動いている間は押させない
-            float total = Mathf.Max(FriendCallRiseSeconds, FriendCallRiseSeconds * FriendCallUiStartAt + FriendCallUiFadeSeconds);
+            // 動いている間は押させない。interactable を切るとボタンが「押せない色」に沈み、戻るときに薄く見えるので、当たり判定だけ切る
+            group.interactable = true;
+            group.blocksRaycasts = false;
+            float total = FriendCallRiseSeconds;
             // 1コマが重かったとき（押した直後の処理落ちなど）に動きが丸ごと飛ばないよう、1コマで進める時間に上限をつける
             for (float e = 0f; e < total; e += Mathf.Min(Time.unscaledDeltaTime, 1f / 30f))
             {
@@ -356,13 +357,13 @@ namespace KillingMahjong.UI
             _friendCallRise = null;
             if (forward)
             {
-                group.interactable = true;
+                group.blocksRaycasts = true;
             }
             else
             {
                 // 次に開くときのために、元の位置・濃さへ戻してから閉じる
                 ApplyFriendCallRise(total, artRaw, call, group);
-                group.interactable = true;
+                group.blocksRaycasts = true;
                 then?.Invoke();
             }
         }
