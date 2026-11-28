@@ -121,6 +121,7 @@ namespace KillingMahjong.UI
                 raw.raycastTarget = false;
                 art.transform.SetSiblingIndex(film.transform.GetSiblingIndex() + 1);
             }
+            _friendCallArt = art.GetComponent<RectTransform>();
 
             BuildFriendCallMain();
             BuildRoomMatching();
@@ -275,6 +276,68 @@ namespace KillingMahjong.UI
             if (_friendPanel != null) _friendPanel.SetActive(false);
             if (_passwordPanel != null) _passwordPanel.SetActive(false);
             if (_cpuPanel != null) _cpuPanel.SetActive(false);
+        }
+
+        // ---- 開くときの動き（2026-11-28 プランナー「画面下から上にフェードインする形式で画面遷移」）----
+        //
+        // ユーザー: 電話などが乗っている机（Art）だけが下からフェードインする。ぼかした部屋と黒い膜は最初から出しておく。
+        // 机の上に重ねた押せる字（Call）も、絵とずれないよう一緒に動かす。
+
+        /// <summary>動く時間（秒）。</summary>
+        private const float FriendCallRiseSeconds = 0.45f;
+        /// <summary>どれだけ下から上がってくるか（800x600 基準の px）。</summary>
+        private const float FriendCallRiseDistance = 120f;
+
+        private RectTransform _friendCallArt;
+        private Coroutine _friendCallRise;
+        /// <summary>机と字の本来の位置（最初に動かす前に覚える。途中で開き直しても、ずれたまま覚えないように）。</summary>
+        private Vector2 _friendCallArtHome, _friendCallMainHome;
+        private bool _hasFriendCallHome;
+
+        private void PlayFriendCallRiseIn()
+        {
+            if (_friendCallArt == null || _friendCallMain == null) return;
+            if (!_hasFriendCallHome)
+            {
+                _friendCallArtHome = _friendCallArt.anchoredPosition;
+                _friendCallMainHome = _friendCallMain.GetComponent<RectTransform>().anchoredPosition;
+                _hasFriendCallHome = true;
+            }
+            if (_friendCallRise != null) StopCoroutine(_friendCallRise);
+            _friendCallRise = StartCoroutine(FriendCallRiseIn());
+        }
+
+        private System.Collections.IEnumerator FriendCallRiseIn()
+        {
+            var art = _friendCallArt;
+            var artRaw = art.GetComponent<RawImage>();
+            var call = _friendCallMain.GetComponent<RectTransform>();
+            var group = _friendCallMain.GetComponent<CanvasGroup>();
+            if (group == null) group = _friendCallMain.AddComponent<CanvasGroup>();
+
+            group.interactable = false; // 動いている間は押させない
+            for (float t = 0f; t < FriendCallRiseSeconds; t += Time.unscaledDeltaTime)
+            {
+                float k = Mathf.Clamp01(t / FriendCallRiseSeconds);
+                float ease = 1f - (1f - k) * (1f - k) * (1f - k); // 最後にゆっくり止まる
+                // ドットの絵なので、2px（元の絵の1ドット）ごとに動かしてにじませない
+                float dy = Mathf.Round(FriendCallRiseDistance * (1f - ease) / 2f) * 2f;
+                art.anchoredPosition = _friendCallArtHome - new Vector2(0f, dy);
+                call.anchoredPosition = _friendCallMainHome - new Vector2(0f, dy);
+                SetFriendCallRiseAlpha(artRaw, group, ease);
+                yield return null;
+            }
+            art.anchoredPosition = _friendCallArtHome;
+            call.anchoredPosition = _friendCallMainHome;
+            SetFriendCallRiseAlpha(artRaw, group, 1f);
+            group.interactable = true;
+            _friendCallRise = null;
+        }
+
+        private static void SetFriendCallRiseAlpha(RawImage art, CanvasGroup call, float alpha)
+        {
+            if (art != null) { var c = art.color; c.a = alpha; art.color = c; }
+            if (call != null) call.alpha = alpha;
         }
 
         private void HideFriendCall()

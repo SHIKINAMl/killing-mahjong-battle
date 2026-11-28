@@ -98,6 +98,7 @@ namespace KillingMahjong.UI
             {
                 SetFriendCallBackdrop(backdrop);
                 ShowFriendCallMain();
+                PlayFriendCallRiseIn();
             }
             else
             {
