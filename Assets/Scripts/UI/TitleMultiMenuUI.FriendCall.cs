@@ -153,14 +153,9 @@ namespace KillingMahjong.UI
             CreateArtButton(parent, "Conditions", "FriendCallConditions", new Vector2(214f, -55f), new Vector2(216f, 70f),
                 ShowFriendCallConditions);
 
-            PlaceBackItem(CreateMenuItem(parent, "もどる", 0f, BackFromFriendPanel));
-        }
-
-        /// <summary>画面左下の「もどる」。作ったときだけ位置を決める（置いてあれば動かさない）。</summary>
-        private static void PlaceBackItem(GameObject item)
-        {
-            var rt = item.GetComponent<RectTransform>();
-            if (rt.anchoredPosition == Vector2.zero) rt.anchoredPosition = new Vector2(-230f, -250f);
+            // 「もどる」も絵の字（2026-11-28 プランナーの字の層 FightwithFriendUimozi の左下）
+            CreateArtButton(parent, "もどる", "FriendCallBack", new Vector2(-344f, -263f), new Vector2(56f, 30f),
+                BackFromFriendPanel);
         }
 
         /// <summary>プランナーの絵の文字をそのまま押せるようにする。</summary>
