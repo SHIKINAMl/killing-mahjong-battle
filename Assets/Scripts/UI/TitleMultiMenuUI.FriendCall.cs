@@ -281,12 +281,14 @@ namespace KillingMahjong.UI
         // ---- 開くときの動き（2026-11-28 プランナー「画面下から上にフェードインする形式で画面遷移」）----
         //
         // ユーザー: 電話などが乗っている机（Art）だけが下からフェードインする。ぼかした部屋と黒い膜は最初から出しておく。
-        // 机の上に重ねた押せる字（Call）も、絵とずれないよう一緒に動かす。
+        // 机の上に重ねた押せる字（Call）は、机が登り切ってから現れる。
 
         /// <summary>動く時間（秒）。</summary>
         private const float FriendCallRiseSeconds = 0.45f;
         /// <summary>どれだけ下から上がってくるか（800x600 基準の px）。</summary>
         private const float FriendCallRiseDistance = 120f;
+        /// <summary>机が登り切ったあと、押せる字が現れるまでの時間（秒）。</summary>
+        private const float FriendCallUiFadeSeconds = 0.2f;
 
         private RectTransform _friendCallArt;
         private Coroutine _friendCallRise;
@@ -316,6 +318,9 @@ namespace KillingMahjong.UI
             if (group == null) group = _friendCallMain.AddComponent<CanvasGroup>();
 
             group.interactable = false; // 動いている間は押させない
+            // 押せる字（Call）は元の位置で消しておき、机が登り切ってから現れる（2026-11-28 ユーザー指示）
+            call.anchoredPosition = _friendCallMainHome;
+            group.alpha = 0f;
             for (float t = 0f; t < FriendCallRiseSeconds; t += Time.unscaledDeltaTime)
             {
                 float k = Mathf.Clamp01(t / FriendCallRiseSeconds);
@@ -323,13 +328,18 @@ namespace KillingMahjong.UI
                 // ドットの絵なので、2px（元の絵の1ドット）ごとに動かしてにじませない
                 float dy = Mathf.Round(FriendCallRiseDistance * (1f - ease) / 2f) * 2f;
                 art.anchoredPosition = _friendCallArtHome - new Vector2(0f, dy);
-                call.anchoredPosition = _friendCallMainHome - new Vector2(0f, dy);
-                SetFriendCallRiseAlpha(artRaw, group, ease);
+                SetFriendCallRiseAlpha(artRaw, null, ease);
                 yield return null;
             }
             art.anchoredPosition = _friendCallArtHome;
-            call.anchoredPosition = _friendCallMainHome;
-            SetFriendCallRiseAlpha(artRaw, group, 1f);
+            SetFriendCallRiseAlpha(artRaw, null, 1f);
+
+            for (float t = 0f; t < FriendCallUiFadeSeconds; t += Time.unscaledDeltaTime)
+            {
+                group.alpha = Mathf.Clamp01(t / FriendCallUiFadeSeconds);
+                yield return null;
+            }
+            group.alpha = 1f;
             group.interactable = true;
             _friendCallRise = null;
         }
