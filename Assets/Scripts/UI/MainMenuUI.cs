@@ -78,7 +78,7 @@ namespace KillingMahjong.UI
         private void OnFriend()
         {
             if (_isLoadingScene) return;
-            if (!EnsureName(OnFriend)) return;
+            // 名前の入力は出さない（2026-11-28 ユーザー「これいらない。代わりに真名を告げるがある」）
             if (_multiMenu == null) _multiMenu = GetComponent<TitleMultiMenuUI>();
             if (_multiMenu == null) _multiMenu = gameObject.AddComponent<TitleMultiMenuUI>();
             if (_isOpeningFriend) return;
