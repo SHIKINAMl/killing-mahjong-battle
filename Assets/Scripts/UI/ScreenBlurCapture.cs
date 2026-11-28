@@ -22,7 +22,76 @@ namespace KillingMahjong.UI
             int sw = shot.width, sh = shot.height;
             var src = shot.GetPixels32();
             Object.Destroy(shot);
+            return Blur(src, sw, sh, width, radius);
+        }
 
+        /// <summary>
+        /// ScreenSpace-Overlay の <paramref name="canvas"/> だけを、画面に出さずに写し取ってぼかす。
+        /// <paramref name="hide"/> は写すときだけ消す物（すぐ戻すので、画面には一度も消えた姿が出ない）。
+        /// 2026-11-28: 画面を撮る方法だと、字とボタンを消した部屋が1コマ見えてしまったため。
+        /// 写すときだけ Canvas を一時のカメラ（絵は RenderTexture へ）に描かせ、すぐ Overlay に戻す。
+        /// 部屋の光（LitArt）は画面の中の割合で光の位置を決めるので、画面と同じ大きさで描けば同じ光になる。
+        /// WaitForEndOfFrame を待つ必要はない。失敗したら null。
+        /// </summary>
+        public static Texture2D CaptureCanvas(Canvas canvas, System.Collections.Generic.IList<GameObject> hide,
+            int width = 200, int radius = 2)
+        {
+            if (canvas == null) return null;
+            int sw = Screen.width, sh = Screen.height;
+            var rt = RenderTexture.GetTemporary(sw, sh, 24, RenderTextureFormat.ARGB32);
+            var camObj = new GameObject("ScreenBlurCaptureCamera") { hideFlags = HideFlags.HideAndDontSave };
+            var cam = camObj.AddComponent<Camera>();
+            cam.enabled = false;
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = Color.black;
+            cam.cullingMask = 1 << canvas.gameObject.layer;
+            cam.orthographic = true;
+            cam.nearClipPlane = 0.01f;
+            cam.farClipPlane = 10f;
+            cam.targetTexture = rt;
+
+            var mode = canvas.renderMode;
+            var worldCamera = canvas.worldCamera;
+            float plane = canvas.planeDistance;
+            var hidden = new System.Collections.Generic.List<GameObject>();
+            if (hide != null)
+                foreach (var go in hide)
+                    if (go != null && go.activeSelf) { go.SetActive(false); hidden.Add(go); }
+
+            Color32[] src = null;
+            var prevActive = RenderTexture.active;
+            try
+            {
+                canvas.renderMode = RenderMode.ScreenSpaceCamera;
+                canvas.worldCamera = cam;
+                canvas.planeDistance = 1f;
+                Canvas.ForceUpdateCanvases();
+                cam.Render();
+
+                RenderTexture.active = rt;
+                var read = new Texture2D(sw, sh, TextureFormat.RGBA32, false);
+                read.ReadPixels(new Rect(0, 0, sw, sh), 0, 0, false);
+                read.Apply(false);
+                src = read.GetPixels32();
+                Object.Destroy(read);
+            }
+            finally
+            {
+                RenderTexture.active = prevActive;
+                canvas.renderMode = mode;
+                canvas.worldCamera = worldCamera;
+                canvas.planeDistance = plane;
+                foreach (var go in hidden) if (go != null) go.SetActive(true);
+                Canvas.ForceUpdateCanvases();
+                cam.targetTexture = null;
+                Object.Destroy(camObj);
+                RenderTexture.ReleaseTemporary(rt);
+            }
+            return src != null ? Blur(src, sw, sh, width, radius) : null;
+        }
+
+        private static Texture2D Blur(Color32[] src, int sw, int sh, int width, int radius)
+        {
             int w = Mathf.Max(8, width);
             int h = Mathf.Max(8, Mathf.RoundToInt(w * sh / (float)sw));
 

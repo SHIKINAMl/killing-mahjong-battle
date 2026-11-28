@@ -89,24 +89,25 @@ namespace KillingMahjong.UI
         /// <summary>
         /// 友達対戦の画面の後ろに、いまの部屋をぼかして敷く（2026-11-27 プランナーの案
         /// 「UIとか全部消したメインメニュー背景を表示 → ぼかし → 半透明の黒い膜 → 電話の絵を上から置く」）。
-        /// 部屋の上の字（Labels）と押す所（Buttons）を1コマだけ消して画面を写し、すぐ戻す。
+        /// 部屋の上の字（Labels）と押す所（Buttons）を消した部屋を、画面には出さずに写す（ScreenBlurCapture.CaptureCanvas）。
+        /// 2026-11-28: 以前は1コマだけ消して画面を撮っていたので、字の消えた部屋がちらっと見えていた。
         /// </summary>
         private System.Collections.IEnumerator OpenFriendOverBlurredRoom()
         {
             _isOpeningFriend = true;
-            var hidden = new System.Collections.Generic.List<GameObject>();
+            var hide = new System.Collections.Generic.List<GameObject>();
             var room = menuGroup != null ? menuGroup.transform.parent : null; // menuGroup は Room/Buttons に付いている
             if (room != null)
                 foreach (var name in RoomOverlayNames)
                 {
                     var part = room.Find(name);
-                    if (part != null && part.gameObject.activeSelf) { part.gameObject.SetActive(false); hidden.Add(part.gameObject); }
+                    if (part != null) hide.Add(part.gameObject);
                 }
-            yield return new WaitForEndOfFrame();
             Texture2D blurred = null;
-            try { blurred = ScreenBlurCapture.Capture(); }
+            var canvas = room != null ? room.GetComponentInParent<Canvas>() : null;
+            if (canvas != null) canvas = canvas.rootCanvas;
+            try { blurred = ScreenBlurCapture.CaptureCanvas(canvas, hide); }
             catch (System.Exception e) { Debug.LogWarning("[MainMenu] 部屋の絵を写せませんでした: " + e.Message); }
-            foreach (var part in hidden) if (part != null) part.SetActive(true);
             _isOpeningFriend = false;
 
             _multiMenu.OpenFriend(mode =>
@@ -117,6 +118,7 @@ namespace KillingMahjong.UI
             {
                 if (!_isLoadingScene) SetMenuInteractable(true);
             }, blurred);
+            yield break;
         }
 
         /// <summary>ぼかした背景に写さない物（部屋の上の字と、透明なボタン）。シーンの Room の下の名前。</summary>

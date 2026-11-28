@@ -290,9 +290,9 @@ namespace KillingMahjong.UI
         private const float FriendCallRiseDistance = 120f;
         /// <summary>
         /// 押せる字がぱっと出る所（机の動きの何割まで来たら）。字は動かさず、その場に一度に出す（2026-11-28 ユーザー指示）。
-        /// 机はゆっくり止まるので、7割の所ではもう 4px（元の絵の2ドット）しか下にない。
+        /// 机は同じ速さで上がるので、途中で出すと字と机がずれて見える。上がり切った所で出す。
         /// </summary>
-        private const float FriendCallUiStartAt = 0.7f;
+        private const float FriendCallUiStartAt = 1f;
 
         private RectTransform _friendCallArt;
         private Coroutine _friendCallRise;
@@ -327,7 +327,7 @@ namespace KillingMahjong.UI
         private void ApplyFriendCallRise(float t, RawImage artRaw, RectTransform call, CanvasGroup group)
         {
             float k = Mathf.Clamp01(t / FriendCallRiseSeconds);
-            float ease = 1f - (1f - k) * (1f - k) * (1f - k); // 最後にゆっくり止まる
+            float ease = k; // 同じ速さで単純に上がる（2026-11-28 ユーザー「動きが変。単純に上がってくる感じに」。最後にゆっくり止まる形をやめた）
             // ドットの絵なので、2px（元の絵の1ドット）ごとに動かしてにじませない
             float dy = Mathf.Round(FriendCallRiseDistance * (1f - ease) / 2f) * 2f;
             _friendCallArt.anchoredPosition = _friendCallArtHome - new Vector2(0f, dy);
@@ -347,8 +347,9 @@ namespace KillingMahjong.UI
             group.interactable = true;
             group.blocksRaycasts = false;
             float total = FriendCallRiseSeconds;
-            // 1コマが重かったとき（押した直後の処理落ちなど）に動きが丸ごと飛ばないよう、1コマで進める時間に上限をつける
-            for (float e = 0f; e < total; e += Mathf.Min(Time.unscaledDeltaTime, 1f / 30f))
+            // 1コマが重かったとき（押した直後の処理落ちなど）に動きが丸ごと飛ばないよう、1コマで進める時間に上限をつける。
+            // 録画（Recorder は1コマの時間を決め打ちにする）でも実際の速さで映るよう、ふだんは Time.deltaTime で進める
+            for (float e = 0f; e < total; e += FriendCallFrameSeconds())
             {
                 ApplyFriendCallRise(forward ? e : total - e, artRaw, call, group);
                 yield return null;
@@ -366,6 +367,12 @@ namespace KillingMahjong.UI
                 group.blocksRaycasts = true;
                 then?.Invoke();
             }
+        }
+
+        private static float FriendCallFrameSeconds()
+        {
+            float dt = Time.timeScale > 0f ? Time.deltaTime / Time.timeScale : Time.unscaledDeltaTime;
+            return Mathf.Min(dt, 1f / 15f);
         }
 
         private static void SetFriendCallRiseAlpha(RawImage art, CanvasGroup call, float alpha)
