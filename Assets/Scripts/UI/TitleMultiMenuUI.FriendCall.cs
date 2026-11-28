@@ -288,8 +288,8 @@ namespace KillingMahjong.UI
         private const float FriendCallRiseSeconds = 0.45f;
         /// <summary>どれだけ下から上がってくるか（800x600 基準の px）。</summary>
         private const float FriendCallRiseDistance = 120f;
-        /// <summary>押せる字が出始める所（机の動きの何割まで来たら）。机はゆっくり止まるので、6割でほぼ上がり切っている。</summary>
-        private const float FriendCallUiStartAt = 0.6f;
+        /// <summary>押せる字が出始める所（机の動きの何割まで来たら）。2026-11-28 ユーザー「もうちょっと早く」で 0.6 → 0.35。</summary>
+        private const float FriendCallUiStartAt = 0.35f;
         /// <summary>押せる字が薄い→濃いになる時間（秒）。</summary>
         private const float FriendCallUiFadeSeconds = 0.15f;
 
@@ -330,7 +330,8 @@ namespace KillingMahjong.UI
             // ドットの絵なので、2px（元の絵の1ドット）ごとに動かしてにじませない
             float dy = Mathf.Round(FriendCallRiseDistance * (1f - ease) / 2f) * 2f;
             _friendCallArt.anchoredPosition = _friendCallArtHome - new Vector2(0f, dy);
-            call.anchoredPosition = _friendCallMainHome;
+            // 字は机の上に描いた物なので、机と一緒に動かす（出始めは机がまだ少し下にある）
+            call.anchoredPosition = _friendCallMainHome - new Vector2(0f, dy);
             SetFriendCallRiseAlpha(artRaw, null, ease);
             // 字は机がほぼ上がり切った所から出し始める（2026-11-28 ユーザー「もう少し早くしていい」）
             group.alpha = Mathf.Clamp01((t - FriendCallRiseSeconds * FriendCallUiStartAt) / FriendCallUiFadeSeconds);
