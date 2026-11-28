@@ -31,9 +31,10 @@ namespace KillingMahjong.UI
         //   ぼかしを入れたあと半透明の黒い膜をかける → この画像（電話と卓の絵）を上から置く」
         // - Backdrop: 電話を押した瞬間のメインメニュー（字とボタンを消した部屋）を写し取ってぼかした絵（MainMenuUI → ScreenBlurCapture）
         // - Film: 半透明の黒い膜
-        // - Art: プランナーの FightwithFriendUi.png。書き出しの背景が白で塗られていたので、白い字以外の白だけを透明にした
-        //   （絵の色は変えていない。作り方は km-docs/tools/friend_call_art/key_art.py）
-        // - 押せる字（真名を告げる・条件を整える）は、同じ絵の層を切り出した物を同じ位置に重ねてある（見た目は変わらない）
+        // - Art: プランナーの FightwithFriendUi.png から字を抜いた、机と電話だけの絵（FriendCallDesk）。
+        //   字は机が登り切ってから出すので（2026-11-28 ユーザー指示）、絵から分けた。字に隠れていた電話の右の背だけは
+        //   周りの色で埋めて輪郭を引いた（作り方は km-docs/tools/friend_call_art/。プランナーから机だけの絵が来たら差し替える）
+        // - 押せる字（真名を告げる・条件を整える）は、同じ絵から黒いふちごと切り出して同じ位置に重ねてある
 
         /// <summary>黒い膜の濃さ。</summary>
         private static readonly Color FriendCallFilmColor = new Color(0f, 0f, 0f, 0.5f);
@@ -117,7 +118,7 @@ namespace KillingMahjong.UI
             {
                 Stretch(art.GetComponent<RectTransform>());
                 var raw = art.GetComponent<RawImage>();
-                raw.texture = Resources.Load<Texture2D>(FriendCallResourceDir + "FriendCallArt");
+                raw.texture = Resources.Load<Texture2D>(FriendCallResourceDir + "FriendCallDesk");
                 raw.raycastTarget = false;
                 art.transform.SetSiblingIndex(film.transform.GetSiblingIndex() + 1);
             }
@@ -136,7 +137,7 @@ namespace KillingMahjong.UI
             var parent = _friendCallMain.transform;
 
             // 「フレンドマッチ参加／真名を告げる」。押すとコードで部屋を探す
-            CreateArtButton(parent, "TruthName", "FriendCallTitle", new Vector2(-115f, 150f), new Vector2(318f, 96f),
+            CreateArtButton(parent, "TruthName", "FriendCallTitle", new Vector2(-119f, 150f), new Vector2(330f, 100f),
                 OnPasswordSubmit);
 
             // コードの欄（黒い四角）
@@ -149,7 +150,7 @@ namespace KillingMahjong.UI
             _callStatus = CreateSmallText(parent, "Status", new Vector2(-116f, 28f), MenuText);
 
             // 「条件を整える」
-            CreateArtButton(parent, "Conditions", "FriendCallConditions", new Vector2(215f, -66f), new Vector2(214f, 44f),
+            CreateArtButton(parent, "Conditions", "FriendCallConditions", new Vector2(214f, -55f), new Vector2(216f, 70f),
                 ShowFriendCallConditions);
 
             PlaceBackItem(CreateMenuItem(parent, "もどる", 0f, BackFromFriendPanel));
