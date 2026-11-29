@@ -131,6 +131,7 @@ GameObject:
   - component: {fileID: 17494567}
   - component: {fileID: 17494566}
   - component: {fileID: 17494568}
+  - component: {fileID: 17494569}
   m_Layer: 0
   m_Name: Quit
   m_TagString: Untagged
@@ -239,6 +240,18 @@ MonoBehaviour:
   m_OnClick:
     m_PersistentCalls:
       m_Calls: []
+--- !u!114 &17494569
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 17494564}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 264580dc16d36fe4399f03c1eb222f72, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::KillingMahjong.UI.MainMenuLabelHover
 --- !u!1 &68947931
 GameObject:
   m_ObjectHideFlags: 0
@@ -251,6 +264,7 @@ GameObject:
   - component: {fileID: 68947934}
   - component: {fileID: 68947933}
   - component: {fileID: 68947935}
+  - component: {fileID: 68947936}
   m_Layer: 0
   m_Name: Stranger
   m_TagString: Untagged
@@ -359,6 +373,18 @@ MonoBehaviour:
   m_OnClick:
     m_PersistentCalls:
       m_Calls: []
+--- !u!114 &68947936
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 68947931}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 264580dc16d36fe4399f03c1eb222f72, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::KillingMahjong.UI.MainMenuLabelHover
 --- !u!1 &143110316
 GameObject:
   m_ObjectHideFlags: 0
@@ -989,6 +1015,7 @@ GameObject:
   - component: {fileID: 982210430}
   - component: {fileID: 982210429}
   - component: {fileID: 982210431}
+  - component: {fileID: 982210432}
   m_Layer: 0
   m_Name: Friend
   m_TagString: Untagged
@@ -1097,6 +1124,18 @@ MonoBehaviour:
   m_OnClick:
     m_PersistentCalls:
       m_Calls: []
+--- !u!114 &982210432
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 982210427}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 264580dc16d36fe4399f03c1eb222f72, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::KillingMahjong.UI.MainMenuLabelHover
 --- !u!1 &985859369
 GameObject:
   m_ObjectHideFlags: 0
@@ -1334,6 +1373,7 @@ GameObject:
   - component: {fileID: 1113857948}
   - component: {fileID: 1113857947}
   - component: {fileID: 1113857949}
+  - component: {fileID: 1113857950}
   m_Layer: 0
   m_Name: Gallery
   m_TagString: Untagged
@@ -1442,6 +1482,18 @@ MonoBehaviour:
   m_OnClick:
     m_PersistentCalls:
       m_Calls: []
+--- !u!114 &1113857950
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1113857945}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 264580dc16d36fe4399f03c1eb222f72, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::KillingMahjong.UI.MainMenuLabelHover
 --- !u!1 &1145199774
 GameObject:
   m_ObjectHideFlags: 0

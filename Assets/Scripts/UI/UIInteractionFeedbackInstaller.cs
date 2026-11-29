@@ -21,6 +21,8 @@ namespace KillingMahjong.UI
             if (name == "DialogueAdvanceCatcher" || name == "Advance" || name == "PaperUI"
                 || name == "TitleClickToTutorial" || name == "TitleClickTarget" || name == "Scrim"
                 || name == "Backdrop" || name == "CloseCatcher") return false;
+            // メインメニューの部屋の字は、選ぶと下線が引かれる（MainMenuLabelMotion）。白い枠は重ねない（2026-11-29 ユーザー「白い枠は外していい」）
+            if (target.GetComponent<MainMenuLabelHover>() != null) return false;
             // 全画面クリックで文字送りする透明面に「枠付きボタン」を描かない。
             var rect = (RectTransform)target.transform;
             if (rect.rect.width > 550 && rect.rect.height > 350 && target is Button) return false;
