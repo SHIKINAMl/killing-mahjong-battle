@@ -104,8 +104,26 @@ namespace KillingMahjong.UI.Effects
 
         private static Texture2D playerDrop, enemyDrop;
 
+        // ---- SNS 映え（2026-11-30）----
+        //
+        // プランナー「後々SNSで共有できたりできるようにしてみたい」「まだ見づらい」→ ユーザー「Xに送る機能は入らないので、
+        // 見た目だけ、SNS映えっぽくして」。撮った1枚がそのまま投稿に使える見た目にする（共有の仕組みは作らない）。
+        // - 卓を暗く沈め（Veil）、紙の下に影を落として、紙が1枚の札に見えるように
+        // - 見出しは傾けた判子（二重の枠つき）に。大きく
+        // - 最後の血の量は、名前を小さく・数字を大きく
+        // - 線を 3 ドットに太く（縮めて見ても線が分かる）
+        // - 判子と同時に、紙の左下の外にゲームの名前（タイトルと同じ「じゃんぱいあ」の字）を出す。撮った絵に名前が残る
+
+        /// <summary>線の太さ（紙のドット）。</summary>
+        private const int LineDots = 3;
+        private const float HeadlineFontSize = 42f;
+        private const float HeadlineTilt = -4f;
+        private const float FinalAmountFontSize = 34f;
+
         private static Sprite paperHalf;
+        private static Sprite stampFrame;
         private RectTransform paper;
+        private RectTransform veil, paperShadow, signature, headlineFrame;
         private Texture2D lineTexture;
         private RectTransform reveal;
         private float revealCell;
@@ -209,6 +227,7 @@ namespace KillingMahjong.UI.Effects
             DrawGraph(playerHpHistory, enemyHpHistory, ronMarks);
             SetGraphProgress(0f);
             UpdateStatusText(playerHpHistory, enemyHpHistory);
+            DressHeadline();
             if (statusText != null) statusText.rectTransform.localScale = Vector3.zero; // 引き終えてから押す（StampHeadline）
             ShowClickCatcher();
 
@@ -459,6 +478,7 @@ namespace KillingMahjong.UI.Effects
             }
             head.localScale = Vector3.one;
             KillingMahjong.Managers.AudioManager.Instance?.PlayImpactSE();
+            if (signature != null) signature.gameObject.SetActive(true);
 
             // 紙を数コマだけドット単位で揺らす
             if (paper != null)
@@ -520,7 +540,7 @@ namespace KillingMahjong.UI.Effects
             {
                 if (py[x] < 0 || ey[x] < 0 || py[x] == ey[x]) continue;
                 Color32 tint = py[x] > ey[x] ? pTint : eTint;
-                int lo = Mathf.Min(py[x], ey[x]) + 2, hi = Mathf.Max(py[x], ey[x]);
+                int lo = Mathf.Min(py[x], ey[x]) + LineDots, hi = Mathf.Max(py[x], ey[x]);
                 for (int y = lo; y < hi && y < rows; y++)
                     if (((x + y) & 1) == 0) pixels[y * cols + x] = tint;
             }
@@ -649,8 +669,9 @@ namespace KillingMahjong.UI.Effects
             ink.raycastTarget = false;
 
             float cellX = width / cols, cellY = height / rows;
+            // 点は線の太さの真ん中
             System.Func<Vector2Int, Vector2> toLocal = g =>
-                new Vector2((g.x + 1f) * cellX - width * 0.5f, (g.y + 1f) * cellY - height * 0.5f);
+                new Vector2((g.x + LineDots * 0.5f) * cellX - width * 0.5f, (g.y + LineDots * 0.5f) * cellY - height * 0.5f);
             PlaceRonCallouts(ronMarks, pGrid, eGrid, maxPoints, toLocal, width, height, pHistory, eHistory);
             FindBigSwings(pHistory, eHistory, pGrid, maxHp, toLocal, width);
 
@@ -683,15 +704,17 @@ namespace KillingMahjong.UI.Effects
             rect.SetParent(graphContainer, false);
             rect.anchorMin = rect.anchorMax = new Vector2(left ? 0f : 1f, 1f);
             rect.pivot = new Vector2(left ? 0f : 1f, 0.5f);
-            rect.sizeDelta = new Vector2(200f, 30f);
+            rect.sizeDelta = new Vector2(200f, 64f);
             rect.anchoredPosition = new Vector2(0f, FinalAmountAboveGraph);
             spawnedUIElements.Add(go);
             finalLabels.Add(go);
             go.SetActive(false); // DrawLines の終わりで出す
             var label = go.GetComponent<TextMeshProUGUI>();
             label.font = statusText != null && statusText.font != null ? statusText.font : KillingMahjong.UI.GameUiTypography.Body;
-            label.text = who + " " + amount.ToString("N0");
-            label.fontSize = 22f;
+            // 名前は小さく、数字を大きく（縮めて見ても数字が読める。見出しの判子と横に並ぶので2段にする）
+            label.text = "<size=50%>" + who + "</size>\n" + amount.ToString("N0");
+            label.fontSize = FinalAmountFontSize;
+            label.lineSpacing = -20f;
             label.color = ink;
             label.alignment = left ? TextAlignmentOptions.Left : TextAlignmentOptions.Right;
             label.textWrappingMode = TextWrappingModes.NoWrap;
@@ -704,14 +727,14 @@ namespace KillingMahjong.UI.Effects
             var points = new Vector2Int[history.Count];
             for (int i = 0; i < history.Count; i++)
             {
-                int x = left + (maxPoints > 1 ? Mathf.RoundToInt(i * (cols - 2 - left) / (float)(maxPoints - 1)) : 0);
-                int y = Mathf.RoundToInt(Mathf.Clamp01(history[i] / (float)maxHp) * (rows - 2));
+                int x = left + (maxPoints > 1 ? Mathf.RoundToInt(i * (cols - LineDots - left) / (float)(maxPoints - 1)) : 0);
+                int y = Mathf.RoundToInt(Mathf.Clamp01(history[i] / (float)maxHp) * (rows - LineDots));
                 points[i] = new Vector2Int(x, y);
             }
             return points;
         }
 
-        /// <summary>点を順に結ぶ。斜めは階段になる（ブレゼンハム）。太さは2ドット。</summary>
+        /// <summary>点を順に結ぶ。斜めは階段になる（ブレゼンハム）。太さは LineDots。</summary>
         private static void PlotPolyline(Color32[] pixels, int cols, int rows, Vector2Int[] points, Color32 color)
         {
             for (int i = 0; i + 1 < points.Length; i++)
@@ -722,8 +745,8 @@ namespace KillingMahjong.UI.Effects
                 int err = dx + dy;
                 while (true)
                 {
-                    for (int ox = 0; ox < 2; ox++)
-                        for (int oy = 0; oy < 2; oy++)
+                    for (int ox = 0; ox < LineDots; ox++)
+                        for (int oy = 0; oy < LineDots; oy++)
                         {
                             int px = x0 + ox, py = y0 + oy;
                             if (px >= 0 && px < cols && py >= 0 && py < rows) pixels[py * cols + px] = color;
@@ -780,6 +803,124 @@ namespace KillingMahjong.UI.Effects
             // 下半分はそのまま、上半分は上下に反転して、真ん中で突き合わせる
             PaperHalf(paper, "Lower", false);
             PaperHalf(paper, "Upper", true);
+
+            // 紙の下に落とす影（右下へ 4 ドット）。紙が卓から浮いた1枚の札に見える
+            paperShadow = SolidRect("PaperShadow", new Color(0f, 0f, 0f, 0.55f));
+            paperShadow.anchorMin = paper.anchorMin;
+            paperShadow.anchorMax = paper.anchorMax;
+            paperShadow.pivot = paper.pivot;
+            paperShadow.sizeDelta = paper.sizeDelta - new Vector2(4f, 4f) * ArtPixel; // 紙の角は鋲の分だけ内側
+            paperShadow.anchoredPosition = paper.anchoredPosition + new Vector2(4f, -4f) * ArtPixel;
+            paperShadow.SetAsFirstSibling();
+
+            // 卓を暗く沈める（紙だけが目に入るように。撮ったときに盤面がうるさくない）
+            veil = SolidRect("Veil", new Color(0.04f, 0f, 0.02f, 0.8f));
+            veil.anchorMin = Vector2.zero;
+            veil.anchorMax = Vector2.one;
+            veil.offsetMin = new Vector2(-4000f, -4000f);
+            veil.offsetMax = new Vector2(4000f, 4000f);
+            veil.SetAsFirstSibling();
+
+            signature = BuildSignature();
+        }
+
+        private RectTransform SolidRect(string name, Color color)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image));
+            var rt = (RectTransform)go.transform;
+            rt.SetParent(transform, false);
+            var image = go.GetComponent<Image>();
+            image.color = color;
+            image.raycastTarget = false;
+            return rt;
+        }
+
+        /// <summary>
+        /// 紙の左下の外（卓の上）に置くゲームの名前。紙の上は相手の血の量の字と重なるので下。タイトル画面のロゴと同じ字・同じ縁取り・同じ白から赤への色
+        /// （TitleScreenBuilder.BuildLogo）。判子を押したときに出す。
+        /// </summary>
+        private RectTransform BuildSignature()
+        {
+            var go = new GameObject("Signature", typeof(RectTransform), typeof(TextMeshProUGUI));
+            var rt = (RectTransform)go.transform;
+            rt.SetParent(transform, false);
+            rt.anchorMin = rt.anchorMax = paper.anchorMin;
+            rt.pivot = new Vector2(0f, 0.5f);
+            rt.sizeDelta = new Vector2(300f, 60f);
+            rt.anchoredPosition = paper.anchoredPosition + new Vector2(-paper.sizeDelta.x * 0.5f + 4f * ArtPixel, -paper.sizeDelta.y * 0.5f - 14f * ArtPixel);
+            rt.localRotation = Quaternion.Euler(0f, 0f, -4f);
+            var label = go.GetComponent<TextMeshProUGUI>();
+            var font = Resources.Load<TMP_FontAsset>("PixelMplus10_DynamicFixed");
+            label.font = font != null ? font : (statusText != null ? statusText.font : KillingMahjong.UI.GameUiTypography.Body);
+            var material = Resources.Load<Material>("Title/JanpaiaTitle");
+            if (material != null && font != null) label.fontSharedMaterial = material;
+            label.text = "じゃんぱいあ";
+            label.fontSize = 40f;
+            label.alignment = TextAlignmentOptions.Left;
+            label.textWrappingMode = TextWrappingModes.NoWrap;
+            label.enableVertexGradient = true;
+            Color top = new Color32(255, 255, 255, 255), bottom = new Color32(214, 40, 62, 255);
+            label.colorGradient = new VertexGradient(top, top, bottom, bottom);
+            label.raycastTarget = false;
+            go.SetActive(false);
+            return rt;
+        }
+
+        /// <summary>
+        /// 判子の枠（二重線。外 2 ドット・すき間 1・内 1）。白い絵を Sliced で伸ばし、色は見出しと同じにする。
+        /// </summary>
+        private static Sprite StampFrameSprite()
+        {
+            if (stampFrame != null) return stampFrame;
+            const int n = 9, border = 4;
+            var pixels = new Color32[n * n];
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    int d = Mathf.Min(Mathf.Min(x, y), Mathf.Min(n - 1 - x, n - 1 - y)); // 外からの距離
+                    pixels[y * n + x] = d <= 1 || d == 3 ? new Color32(255, 255, 255, 255) : new Color32(0, 0, 0, 0);
+                }
+            var texture = new Texture2D(n, n, TextureFormat.RGBA32, false)
+            {
+                filterMode = FilterMode.Point,
+                wrapMode = TextureWrapMode.Clamp,
+                name = "MomentumStampFrame"
+            };
+            texture.SetPixels32(pixels);
+            texture.Apply(false, true);
+            // 1 画素 = 紙の 1 ドット
+            stampFrame = Sprite.Create(texture, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), 100f / ArtPixel, 0,
+                SpriteMeshType.FullRect, new Vector4(border, border, border, border));
+            stampFrame.name = "MomentumStampFrame";
+            return stampFrame;
+        }
+
+        /// <summary>見出しを、傾けた判子にする（大きな字＋二重の枠）。字が決まってから呼ぶ。</summary>
+        private void DressHeadline()
+        {
+            if (statusText == null || string.IsNullOrEmpty(statusText.text)) return;
+            statusText.fontSize = HeadlineFontSize;
+            statusText.textWrappingMode = TextWrappingModes.NoWrap;
+            statusText.rectTransform.localRotation = Quaternion.Euler(0f, 0f, HeadlineTilt);
+            if (headlineFrame == null)
+            {
+                var go = new GameObject("StampFrame", typeof(RectTransform), typeof(Image));
+                headlineFrame = (RectTransform)go.transform;
+                headlineFrame.SetParent(statusText.rectTransform, false);
+                headlineFrame.anchorMin = headlineFrame.anchorMax = headlineFrame.pivot = new Vector2(0.5f, 0.5f);
+                var image = go.GetComponent<Image>();
+                image.sprite = StampFrameSprite();
+                image.type = Image.Type.Sliced;
+                image.raycastTarget = false;
+            }
+            var size = statusText.GetPreferredValues(statusText.text);
+            // 字のまわりに左右 7・上下 3 ドットの余白（上は紙の縁にかからない高さ）。ドットの格子にそろえる
+            float w = Mathf.Ceil((size.x + 14f * ArtPixel) / ArtPixel) * ArtPixel;
+            float h = Mathf.Ceil((HeadlineFontSize + 6f * ArtPixel) / ArtPixel) * ArtPixel;
+            headlineFrame.sizeDelta = new Vector2(w, h);
+            headlineFrame.anchoredPosition = Vector2.zero;
+            headlineFrame.GetComponent<Image>().color = statusText.color;
+            headlineFrame.gameObject.SetActive(true);
         }
 
         private static void PaperHalf(RectTransform parent, string name, bool flipped)
@@ -1006,6 +1147,8 @@ namespace KillingMahjong.UI.Effects
                 statusText.text = "";
                 statusText.rectTransform.localScale = Vector3.one;
             }
+            if (headlineFrame != null) headlineFrame.gameObject.SetActive(false);
+            if (signature != null) signature.gameObject.SetActive(false);
         }
     }
 }
