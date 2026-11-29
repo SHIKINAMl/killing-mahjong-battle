@@ -9,9 +9,12 @@ namespace KillingMahjong.UI
     /// メインメニューの部屋の字（さまよえるだれかと・よび出した友達と・ギャラリー・やめる）の動き
     /// （2026-11-28 プランナーの mainmyuanimeI.gif / mainmyuanimeIpick.gif）。
     ///
-    /// - 選んでいないとき: 0.1 秒ごとに 1 ドットずつ、4 ドット上がってまた下りる（1 周 2.5 秒）
-    /// - 選んだとき（マウスを乗せたとき）: 揺れを止め、字が左へ 3 → 4 ドットずれ、
-    ///   下線が左から伸びる（0.12 秒ずつの 2 コマ）。外れたら揺れに戻る
+    /// - 選んでいないとき: 4 ドット上がってまた下りる（1 周 2.5 秒。上で 0.3 秒止まる）
+    /// - 選んだとき（マウスを乗せたとき）: 揺れを止め、字が左へ 4 ドットずれ、下線が左から伸びる。外れたら揺れに戻る
+    ///
+    /// 2026-11-30 ユーザー「少しカクカクしすぎなので、もう少しなめらかに」:
+    /// gif どおりに 1 ドットずつ段で動かしていたのを、同じ幅・同じ周期のまま、なめらかに動かす。
+    /// 選んだとき・外れたときの動きも、段で切り替えず追いつくように動かす。
     ///
     /// 字と下線の部品はシーン（Room/Labels の下）に置いてある。ここは動かすだけ。
     /// 1 ドットは絵（400x300）の 1 画素で、画面（800x600）では 2。
@@ -29,8 +32,8 @@ namespace KillingMahjong.UI
 
             [NonSerialized] public Vector2 home;
             [NonSerialized] public float topWidth, bottomWidth, bottomInset;
-            [NonSerialized] public float selectedAt = -1f;
             [NonSerialized] public bool pointerInside;
+            [NonSerialized] public float shift, rise, line;
         }
 
         [SerializeField] private Entry[] entries = Array.Empty<Entry>();
@@ -38,16 +41,16 @@ namespace KillingMahjong.UI
         /// <summary>絵の 1 ドットが画面で何単位か。</summary>
         private const float Dot = 2f;
 
-        /// <summary>選んでいないときの上がり幅（ドット）。プランナーの gif の 25 コマそのまま（0.1 秒ずつ）。</summary>
-        private static readonly int[] IdleRise = { 0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 4, 3, 3, 3, 2, 2, 2, 1, 1, 1 };
-        private const float IdleFrameSeconds = 0.1f;
+        /// <summary>選んでいないときの揺れ（プランナーの gif の幅と周期）。</summary>
+        private const float IdleRiseDots = 4f;
+        private const float IdlePeriod = 2.5f;
+        /// <summary>1 周の中の区切り（秒）: 上がり始め・上に着く・下り始め。下り終わりは周期の終わり。</summary>
+        private const float IdleUpStart = 0.2f, IdleUpEnd = 1.2f, IdleDownStart = 1.5f;
 
-        /// <summary>選んだときの 1 コマ（gif は 0.12 秒ずつ）。</summary>
-        private const float PickFrameSeconds = 0.12f;
-        /// <summary>選んだときに字を左へずらす量（ドット）。1 コマ目・2 コマ目。</summary>
-        private const int PickShift1 = 3, PickShift2 = 4;
-        /// <summary>1 コマ目の下線の長さ（ドット。上の段。左から）。</summary>
-        private const int PickLine1 = 22;
+        /// <summary>選んだときに字を左へずらす量（ドット）。</summary>
+        private const float PickShiftDots = 4f;
+        /// <summary>目標へ追いつく速さ（1 秒あたり。大きいほど速い）。字のずれ・下線。</summary>
+        private const float FollowRate = 18f, LineRate = 14f;
 
         private void Awake()
         {
@@ -81,7 +84,7 @@ namespace KillingMahjong.UI
                 if (e == null || e.label == null) continue;
                 e.label.anchoredPosition = e.home;
                 e.pointerInside = false;
-                e.selectedAt = -1f;
+                e.shift = e.rise = e.line = 0f;
                 SetLine(e, 0f);
             }
         }
@@ -89,26 +92,33 @@ namespace KillingMahjong.UI
         private void Update()
         {
             float now = Time.unscaledTime;
+            float dt = Mathf.Min(Time.unscaledDeltaTime, 0.1f);
+            float follow = 1f - Mathf.Exp(-FollowRate * dt), lineFollow = 1f - Mathf.Exp(-LineRate * dt);
             foreach (var e in entries)
             {
                 if (e == null || e.label == null) continue;
                 bool selected = e.pointerInside && e.button != null && e.button.IsInteractable();
-                if (selected)
-                {
-                    if (e.selectedAt < 0f) e.selectedAt = now;
-                    int frame = Mathf.FloorToInt((now - e.selectedAt) / PickFrameSeconds);
-                    int shift = frame <= 0 ? 0 : frame == 1 ? PickShift1 : PickShift2;
-                    e.label.anchoredPosition = e.home + new Vector2(-shift * Dot, 0f);
-                    SetLine(e, frame <= 0 ? 0f : frame == 1 ? PickLine1 * Dot : float.MaxValue);
-                }
-                else
-                {
-                    e.selectedAt = -1f;
-                    int i = Mathf.FloorToInt((now + e.phase) / IdleFrameSeconds) % IdleRise.Length;
-                    e.label.anchoredPosition = e.home + new Vector2(0f, IdleRise[i] * Dot);
-                    SetLine(e, 0f);
-                }
+                float targetShift = selected ? PickShiftDots * Dot : 0f;
+                float targetRise = selected ? 0f : IdleRise(now + e.phase) * Dot;
+                float targetLine = selected ? e.topWidth : 0f;
+                e.shift = Mathf.Lerp(e.shift, targetShift, follow);
+                // 揺れはそれ自体がなめらかなので、選んでいないときはそのまま追う（遅れると幅が縮む）
+                e.rise = selected || Mathf.Abs(e.rise - targetRise) > Dot * 0.5f ? Mathf.Lerp(e.rise, targetRise, follow) : targetRise;
+                e.line = Mathf.Lerp(e.line, targetLine, lineFollow);
+                if (!selected && e.line < 1f) e.line = 0f;
+                e.label.anchoredPosition = e.home + new Vector2(-e.shift, e.rise);
+                SetLine(e, e.line);
             }
+        }
+
+        /// <summary>選んでいないときの上がり幅（ドット）。上り下りはゆっくり始まりゆっくり止まる。</summary>
+        private static float IdleRise(float time)
+        {
+            float t = Mathf.Repeat(time, IdlePeriod);
+            if (t < IdleUpStart) return 0f;
+            if (t < IdleUpEnd) return IdleRiseDots * Mathf.SmoothStep(0f, 1f, (t - IdleUpStart) / (IdleUpEnd - IdleUpStart));
+            if (t < IdleDownStart) return IdleRiseDots;
+            return IdleRiseDots * (1f - Mathf.SmoothStep(0f, 1f, (t - IdleDownStart) / (IdlePeriod - IdleDownStart)));
         }
 
         /// <summary>下線を左から <paramref name="length"/>（画面の単位。上の段の長さ）まで見せる。0 で消す。</summary>
