@@ -24,10 +24,23 @@ namespace KillingMahjong.UI
         private const float ResultFadeDuration = 0.8f;
         private Coroutine resultFade;
 
+        // ---- 黒い幕で入る（2026-11-30 ユーザー「グラフが現れてから、ワンクリックしたら次にENDING画面が移るように」）----
+        // 対局の振り返りの紙の上を黒い幕で覆い（CurtainInSeconds）、幕の下でエンディングに入れ替え、幕を上げる（CurtainOutSeconds）。
+        // 紙を閉じたあとに卓が一瞬見えてからエンディングがぱっと出ていたのをやめる。
+        public const float CurtainInSeconds = 0.45f;
+        private const float CurtainOutSeconds = 0.8f;
+        private Image curtain;
+        private CanvasGroup content;
+        private Coroutine curtainRoutine;
+        /// <summary>幕が下りきって画面が黒い、または幕を使っていない（下の物を片づけてよい）。</summary>
+        public bool IsCurtainClosed { get; private set; }
+
         public void Show(VictoryConfig config, TMP_FontAsset font, Action onReturnToTitle,
-            string returnText = "デバッグ部屋へ▼", bool returnOnAnyClick = false)
+            string returnText = "デバッグ部屋へ▼", bool returnOnAnyClick = false, bool fadeFromBlack = false)
         {
             if (background == null) Build(font);
+            if (curtainRoutine != null) StopCoroutine(curtainRoutine);
+            curtainRoutine = null;
             StopResultFade();
             returnToTitle = onReturnToTitle;
             this.returnOnAnyClick = returnOnAnyClick;
@@ -45,12 +58,50 @@ namespace KillingMahjong.UI
             Stage = EndingStage.Dialogue;
             gameObject.SetActive(true);
             Render();
+            if (fadeFromBlack) curtainRoutine = StartCoroutine(CurtainRoutine());
+            else SetCurtain(0f, true);
+        }
+
+        private IEnumerator CurtainRoutine()
+        {
+            // 幕を下ろす（エンディングはまだ見せない）
+            SetCurtain(0f, false);
+            float t = 0f;
+            while (t < CurtainInSeconds)
+            {
+                yield return null;
+                t += Mathf.Min(Time.unscaledDeltaTime, 1f / 30f);
+                curtain.color = new Color(0f, 0f, 0f, Mathf.SmoothStep(0f, 1f, t / CurtainInSeconds));
+            }
+            curtain.color = Color.black;
+            IsCurtainClosed = true;
+            // 黒いまま少し間を置いてから、幕の下のエンディングを出して幕を上げる
+            yield return new WaitForSecondsRealtime(0.25f);
+            content.alpha = 1f;
+            t = 0f;
+            while (t < CurtainOutSeconds)
+            {
+                yield return null;
+                t += Mathf.Min(Time.unscaledDeltaTime, 1f / 30f);
+                curtain.color = new Color(0f, 0f, 0f, 1f - Mathf.SmoothStep(0f, 1f, t / CurtainOutSeconds));
+            }
+            SetCurtain(0f, true);
+            curtainRoutine = null;
+        }
+
+        /// <summary>幕の濃さ。open なら中身を見せて幕を外す。幕が出ているあいだのクリックは幕が受ける（先へ進めない）。</summary>
+        private void SetCurtain(float alpha, bool open)
+        {
+            curtain.color = new Color(0f, 0f, 0f, alpha);
+            curtain.gameObject.SetActive(!open);
+            content.alpha = open ? 1f : 0f;
+            IsCurtainClosed = open;
         }
 
         /// <summary>本文は1クリック1ページ。結果名の次のクリックでクレジットへ進む。</summary>
         public void Advance()
         {
-            if (resultFade != null) return;
+            if (resultFade != null || curtainRoutine != null) return;
             if (Stage == EndingStage.Credits)
             {
                 if (returnOnAnyClick) ReturnToTitle();
@@ -135,6 +186,7 @@ namespace KillingMahjong.UI
             scaler.referenceResolution = new Vector2(800, 600);
             scaler.matchWidthOrHeight = 0.5f;
             gameObject.AddComponent<GraphicRaycaster>();
+            content = gameObject.AddComponent<CanvasGroup>();
             background = CreateRect("EndingPicture", Vector2.zero, Vector2.one).gameObject.AddComponent<Image>();
             // 画面を覆う背景で対局のボタンへのクリックを遮断する。
             background.raycastTarget = true;
@@ -153,6 +205,21 @@ namespace KillingMahjong.UI
             labelRect.anchorMax = Vector2.one;
             labelRect.offsetMin = labelRect.offsetMax = Vector2.zero;
             returnLabel.text = "デバッグ部屋へ▼";
+
+            // 幕は中身の CanvasGroup に従わない別の Canvas（中身を消しても幕は見える）。一番手前
+            var curtainObject = new GameObject("Curtain", typeof(RectTransform), typeof(Canvas), typeof(CanvasGroup), typeof(GraphicRaycaster));
+            var curtainRect = (RectTransform)curtainObject.transform;
+            curtainRect.SetParent(transform, false);
+            curtainRect.anchorMin = Vector2.zero;
+            curtainRect.anchorMax = Vector2.one;
+            curtainRect.offsetMin = curtainRect.offsetMax = Vector2.zero;
+            var sub = curtainObject.GetComponent<Canvas>();
+            sub.overrideSorting = true;
+            sub.sortingOrder = canvas.sortingOrder + 1;
+            curtainObject.GetComponent<CanvasGroup>().ignoreParentGroups = true;
+            curtain = curtainObject.AddComponent<Image>();
+            curtain.raycastTarget = true;
+            SetCurtain(0f, true);
         }
 
         private RectTransform CreateRect(string name, Vector2 min, Vector2 max)

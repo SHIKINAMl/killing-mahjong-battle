@@ -118,7 +118,17 @@ namespace KillingMahjong.UI
                 // 独立した全画面 Canvas。旧結果パネルの矩形や透明度を引き継がない。
                 sequence = root.AddComponent<EndingSequenceUI>();
             }
-            sequence.Show(selected, dialogueText != null ? dialogueText.font : null, OnTitleButtonClicked);
+            sequence.Show(selected, dialogueText != null ? dialogueText.font : null, OnTitleButtonClicked, fadeFromBlack: true);
+        }
+
+        /// <summary>エンディングの黒い幕が下りきった（その下の対局の物を片づけてよい）。まだ出していなければ true。</summary>
+        public bool IsEndingCurtainClosed
+        {
+            get
+            {
+                var s = victorySequence != null && victorySequence.gameObject.activeSelf ? victorySequence : defeatSequence;
+                return s == null || !s.gameObject.activeSelf || s.IsCurtainClosed;
+            }
         }
 
         private void OnDestroy()

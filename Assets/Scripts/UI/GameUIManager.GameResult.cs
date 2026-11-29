@@ -175,12 +175,18 @@ namespace KillingMahjong.UI
             // 戦況グラフの表示（履歴が2件以上あれば表示）
             if (matchMomentumUI != null && playerHpHistory.Count >= 2)
             {
-                matchMomentumUI.ShowMomentum(playerHpHistory, enemyHpHistory, ronHistoryMarks);
-                // 振り返りの紙をクリックで閉じ、フェードが終わってから結果へ進む（2026-11-26）。
-                yield return new WaitUntil(() => matchMomentumUI == null || !matchMomentumUI.IsShowing);
+                // 振り返りの紙 → ワンクリックでエンディングへ（2026-11-30 ユーザー「いったんグラフが現れてから、
+                // ワンクリックしたら次にENDING画面が移るようにして」）。紙は閉じても消さず、
+                // その上にエンディングの黒い幕を下ろし、幕が下りきってから紙を片づける（卓が一瞬見える間を作らない）。
+                matchMomentumUI.ShowMomentum(playerHpHistory, enemyHpHistory, ronHistoryMarks, holdAfterDismiss: true);
+                yield return new WaitUntil(() => matchMomentumUI == null || matchMomentumUI.IsDismissed || !matchMomentumUI.IsShowing);
             }
 
-            if (generation != gameResultGeneration) yield break;
+            if (generation != gameResultGeneration)
+            {
+                if (matchMomentumUI != null) matchMomentumUI.Release();
+                yield break;
+            }
             bool isWin = DetermineLocalWin();
             Debug.Log($"[GameUIManager] 決着: {(isWin ? "勝ち" : "負け")} / HP 自分 {LocalFinalScore} 相手 {EnemyFinalScore} / 理由 '{(lastGameEndInfo != null ? lastGameEndInfo.VictoryMethod : "")}'");
 
@@ -189,7 +195,11 @@ namespace KillingMahjong.UI
                 victoryUI.PlayAnimation(
                     isWin ? VictoryType.NormalVictory : VictoryType.NormalDefeat,
                     LocalFinalScore, EnemyFinalScore);
+                yield return null; // 幕が出てから測る
+                float limit = Time.unscaledTime + 3f;
+                while (!victoryUI.IsEndingCurtainClosed && Time.unscaledTime < limit) yield return null;
             }
+            if (matchMomentumUI != null) matchMomentumUI.Release();
         }
     }
 }

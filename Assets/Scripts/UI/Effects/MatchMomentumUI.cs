@@ -47,6 +47,16 @@ namespace KillingMahjong.UI.Effects
         /// <summary>閉じる（クリックと同じ）。試写の台の自動送りからも呼ぶ。</summary>
         public void Dismiss() => dismissed = true;
 
+        /// <summary>
+        /// 閉じるクリックのあと、自分では消えずに <see cref="Release"/> を待つ（2026-11-30。対局の終わりはこの紙の上に
+        /// エンディングの黒い幕を下ろすので、紙が消えて卓が見える間を作らない）。
+        /// </summary>
+        private bool holdAfterDismiss;
+        private bool released;
+        /// <summary>閉じるクリックを受けた（holdAfterDismiss のとき。紙はまだ出ている）。</summary>
+        public bool IsDismissed { get; private set; }
+        public void Release() => released = true;
+
         // ---- 紙に描く（2026-11-25）----
         //
         // ユーザー「対局終了時のグラフがAIくさすぎます」→ 選んでもらった方向は「役一覧の紙に描く」。
@@ -207,8 +217,12 @@ namespace KillingMahjong.UI.Effects
         /// <summary>
         /// HPの推移を受け取り、モメンタムグラフを描画・表示する
         /// </summary>
-        public void ShowMomentum(List<int> playerHpHistory, List<int> enemyHpHistory, IList<RonMark> ronMarks = null)
+        public void ShowMomentum(List<int> playerHpHistory, List<int> enemyHpHistory, IList<RonMark> ronMarks = null,
+            bool holdAfterDismiss = false)
         {
+            this.holdAfterDismiss = holdAfterDismiss;
+            released = false;
+            IsDismissed = false;
             // シーン上で非アクティブに置かれていると Awake が未実行なので、ここで取得しておく
             EnsureCanvasGroup();
             StopAllCoroutines();
@@ -248,8 +262,19 @@ namespace KillingMahjong.UI.Effects
                 yield return null;
             }
 
-            // フェードアウト
-            yield return StartCoroutine(FadeRoutine(0f));
+            if (holdAfterDismiss)
+            {
+                // 呼んだ側（エンディングの黒い幕）が覆うまで、そのまま出しておく。▼ は消す
+                IsDismissed = true;
+                if (nextMark != null) nextMark.gameObject.SetActive(false);
+                while (!released) yield return null;
+                canvasGroup.alpha = 0f;
+            }
+            else
+            {
+                // フェードアウト
+                yield return StartCoroutine(FadeRoutine(0f));
+            }
 
             // グラフクリア & 非表示
             ClearGraph();
