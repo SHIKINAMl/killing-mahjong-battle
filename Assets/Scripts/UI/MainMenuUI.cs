@@ -40,20 +40,31 @@ namespace KillingMahjong.UI
 
         private void Start()
         {
-            Bind(strangerButton, OnStranger);
-            Bind(friendButton, OnFriend);
-            Bind(galleryButton, OnGallery);
-            Bind(quitButton, OnQuit);
+            // 押したときの音（2026-11-30 ユーザー「基本的に押したとき何か効果音を鳴らしたい。
+            // さまよえる誰かはポータルの音、フレンドマッチは電話の音」）。ギャラリーは本をめくる音、やめるは扉を閉める音。
+            // 素材は Freesound の CC0（km-bridge/効果音/menu_se_make.py）
+            Bind(strangerButton, OnStranger, "se_menu_portal");
+            Bind(friendButton, OnFriend, "se_menu_phone");
+            Bind(galleryButton, OnGallery, "se_menu_gallery");
+            Bind(quitButton, OnQuit, "se_menu_quit");
 
             var audio = KillingMahjong.Managers.AudioManager.Instance;
             if (audio != null) audio.PlayRoomBgm();
         }
 
-        private static void Bind(Button button, UnityEngine.Events.UnityAction action)
+        private void Bind(Button button, UnityEngine.Events.UnityAction action, string sound)
         {
             if (button == null) return;
             button.onClick.RemoveAllListeners();
-            button.onClick.AddListener(action);
+            button.onClick.AddListener(() =>
+            {
+                if (!_isLoadingScene)
+                {
+                    var audio = KillingMahjong.Managers.AudioManager.Instance;
+                    if (audio != null) audio.PlayStinger(sound, KillingMahjong.Managers.AudioManager.PitchJitter.VerySmall, 0.2f);
+                }
+                action();
+            });
         }
 
 

@@ -34,7 +34,14 @@ namespace KillingMahjong.UI
             [NonSerialized] public float topWidth, bottomWidth, bottomInset;
             [NonSerialized] public bool pointerInside;
             [NonSerialized] public float shift, rise, line;
+            [NonSerialized] public bool wasSelected;
         }
+
+        /// <summary>
+        /// 選んだとき、下線が伸びるのに合わせて鳴らすペンの音（2026-11-30 ユーザー「横棒が出る演出とともに、
+        /// ペンでさささっと書く効果音」）。素材は Freesound の CC0（km-bridge/効果音/menu_se_make.py）。
+        /// </summary>
+        private const string PenSound = "se_menu_pen";
 
         [SerializeField] private Entry[] entries = Array.Empty<Entry>();
 
@@ -84,6 +91,7 @@ namespace KillingMahjong.UI
                 if (e == null || e.label == null) continue;
                 e.label.anchoredPosition = e.home;
                 e.pointerInside = false;
+                e.wasSelected = false;
                 e.shift = e.rise = e.line = 0f;
                 SetLine(e, 0f);
             }
@@ -98,6 +106,13 @@ namespace KillingMahjong.UI
             {
                 if (e == null || e.label == null) continue;
                 bool selected = e.pointerInside && e.button != null && e.button.IsInteractable();
+                if (selected && !e.wasSelected)
+                {
+                    // 字から字へ素早くなぞったときに重ならないよう、0.08 秒以内の2回目は鳴らさない
+                    var audio = KillingMahjong.Managers.AudioManager.Instance;
+                    if (audio != null) audio.PlayStinger(PenSound, KillingMahjong.Managers.AudioManager.PitchJitter.VerySmall, 0.08f);
+                }
+                e.wasSelected = selected;
                 float targetShift = selected ? PickShiftDots * Dot : 0f;
                 float targetRise = selected ? 0f : IdleRise(now + e.phase) * Dot;
                 float targetLine = selected ? e.topWidth : 0f;
