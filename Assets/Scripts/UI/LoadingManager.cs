@@ -118,6 +118,55 @@ namespace KillingMahjong.UI
             }
         }
 
+        // --- ロード中は BGM を止める（2026-12-01 ユーザー指示「ロード画面中はBGM止めて」） ---
+        //
+        // 暗幕の濃さに合わせて BGM を絞る。暗転で消え、明けると戻る。
+        // **AudioManager の中は触らない。** 音量は AudioManager が書くので、
+        // こちらは「AudioManager が書いた値（元の音量）× (1 - 暗幕の濃さ)」を LateUpdate で上書きする。
+        // コルーチンの yield null は LateUpdate より前に走るので、同じフレームのうちに上書きできる。
+        // BGM は loop の AudioSource だけを対象にする（押したときの効果音などの一発物は鳴らしたまま）。
+        // 再生位置は進んだままなので、メニュー→対戦待ちの曲は同じ拍のまま明けたところから聞こえる。
+
+        private struct BgmHold { public float baseVolume; public float written; }
+        private readonly System.Collections.Generic.Dictionary<AudioSource, BgmHold> bgmHolds =
+            new System.Collections.Generic.Dictionary<AudioSource, BgmHold>();
+
+        private void LateUpdate()
+        {
+            float dark = (loadingCanvasObj != null && loadingCanvasObj.activeSelf && fadeBgImage != null)
+                ? fadeBgImage.color.a : 0f;
+            if (dark <= 0f) { ReleaseBgm(); return; }
+
+            var audio = KillingMahjong.Managers.AudioManager.Instance;
+            if (audio == null) return;
+            float gain = 1f - dark;
+            foreach (var src in audio.GetComponentsInChildren<AudioSource>())
+            {
+                if (src == null || !src.loop) continue;
+                BgmHold h;
+                // 前のフレームに書いた値と違えば、AudioManager が書き直した新しい元の音量
+                if (!bgmHolds.TryGetValue(src, out h) || !Mathf.Approximately(src.volume, h.written))
+                    h.baseVolume = src.volume;
+                // 真っ暗でも 0 ちょうどは書かない（-100dB で聞こえない）。AudioManager が 0 を書いた
+                // （曲を絞りきった）のを見分けるため。見分けられないと、明けたときに消したはずの曲を戻してしまう
+                h.written = h.baseVolume > 0f ? Mathf.Max(h.baseVolume * gain, 1e-5f) : 0f;
+                src.volume = h.written;
+                bgmHolds[src] = h;
+            }
+        }
+
+        private void ReleaseBgm()
+        {
+            if (bgmHolds.Count == 0) return;
+            foreach (var kv in bgmHolds)
+            {
+                var src = kv.Key;
+                // AudioManager がその後書き直していなければ、元の音量へ戻す
+                if (src != null && Mathf.Approximately(src.volume, kv.Value.written)) src.volume = kv.Value.baseVolume;
+            }
+            bgmHolds.Clear();
+        }
+
         public void Show()
         {
             showCount++;
