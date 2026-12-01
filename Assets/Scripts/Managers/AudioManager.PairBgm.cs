@@ -122,8 +122,12 @@ namespace KillingMahjong.Managers
             // 保存された選択が既定と違うだけで、そこで場のBGMが鳴り出していた
             // （2026-09-26 に実機で確認。PlayerPrefs に 1 が残っていて層が 4/4 で鳴った）。
             // 旗だけ差し替えて、音は次に誰かがフェイズを指定したときに任せる。
-            bool wasPlaying = soundNow && (IsPairBgmRunning || AreLayersRunning || IsProposal3Running
-                              || (bgmSource != null && bgmSource.isPlaying));
+            bool isOutOfMatchMenuBgm = currentPhaseBgmName == TitleBgmName
+                                       || currentPhaseBgmName == RoomBgmName
+                                       || currentPhaseBgmName == MatchWaitingBgmName;
+            bool wasPlaying = soundNow && !isOutOfMatchMenuBgm
+                              && (IsPairBgmRunning || AreLayersRunning || IsProposal3Running
+                                  || (bgmSource != null && bgmSource.isPlaying));
 
             // 行きか帰りのどちらかが第3案・第4案か。途中で取り消された切り替えが残っている場合も含む
             bool proposal3Involved = wantP3 || wantP4 || wantRt || Proposal3Owns;

@@ -48,6 +48,10 @@ namespace KillingMahjong.UI
             Bind(galleryButton, OnGallery, "se_menu_gallery");
             Bind(quitButton, OnQuit, "se_menu_quit");
 
+            // シーンの Main Camera に AudioListener が無いと全音が無音になるため、無ければ補う
+            if (FindFirstObjectByType<AudioListener>() == null && Camera.main != null)
+                Camera.main.gameObject.AddComponent<AudioListener>();
+
             var audio = KillingMahjong.Managers.AudioManager.Instance;
             if (audio != null) audio.PlayRoomBgm();
         }

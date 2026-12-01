@@ -16,6 +16,8 @@ namespace KillingMahjong.UI
             Debug.Log("[GameUIPhaseController] ShowMatchmakingWaiting called.");
             if (uiManager != null && uiManager.IsTutorialMode) return; // チュートリアル中は非表示
 
+            if (AudioManager.Instance != null) AudioManager.Instance.PlayMatchWaitingBgm();
+
             // 合言葉を見せるときだけ、文字の後ろに暗い板を敷いて吹き出しより手前に出す（MatchmakingUI）
             bool passcode = data != null && data.mode == "private_host" && !string.IsNullOrEmpty(data.password);
             if (uiManager.MatchmakingUI != null) uiManager.MatchmakingUI.ShowWaiting(BuildWaitingMessage(data), passcode);
@@ -101,6 +103,11 @@ namespace KillingMahjong.UI
             uiManager.ClearAllTiles();
             BoardStateManager.Instance.ClearAllBoardData();
             uiManager.SetCurrentPhaseStatus(RoundStatus.None);
+
+            if (uiManager == null || !uiManager.IsTutorialMode)
+            {
+                if (AudioManager.Instance != null) AudioManager.Instance.PlayMatchWaitingBgm();
+            }
 
             if (uiManager.MatchmakingUI != null) uiManager.MatchmakingUI.ShowWaiting(reason);
             SetMatchUIVisibility(false);

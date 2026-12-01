@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using KillingMahjong.EngineData;
@@ -75,6 +75,13 @@ namespace KillingMahjong.Managers
         private static readonly Dictionary<string, Tempo> Tempos = new Dictionary<string, Tempo>
         {
             { "bgm_title",        new Tempo(76f,  4) },
+            // 部屋の待機画面・メインメニューの曲（2026-11-30 にゆったり・静か版へ更新）。
+            // 四分音符=92 BPM・6/8拍子（大きな拍は付点四分=61.333 BPM の2拍子）・30小節・約58.70秒・サンプル0始まり。
+            { "bgm_room",         new Tempo(92f * 2f / 3f, 2) },
+            { "bgm_match_wait",        new Tempo(92f * 2f / 3f, 2) },
+            // 対戦相手待ち画面の曲（2026-12-01 更新：REAPERで開いていた 2,3,5,6 トラック構成をそのままMP3書き出し）。
+            // 四分音符=108 BPM・6/8拍子（付点四分=72 BPM の2拍子）・30小節・50.000秒。
+            { "bgm_match_wait_reaper", new Tempo(108f * 2f / 3f, 2) },
             { "bgm_tutorial",     new Tempo(104f, 4) },
             { "bgm_prepare",      new Tempo(92f,  4) },
             { "bgm_draw",         new Tempo(72f,  4) },
@@ -461,15 +468,26 @@ namespace KillingMahjong.Managers
         }
 
         /// <summary>
-        /// 部屋の待機画面の曲（2026-09-19 のユーザー指示「このシーンではチルい曲を」）。
-        /// 追加曲の lo-fi。**ループ用の曲ではないので、終わりの約2秒でフェードしてから頭に戻る。**
-        /// 継ぎ目を消したくなったら、ループ版を作って差し替えること。
+        /// 部屋の待機画面およびメインメニューシーンの曲（2026-11-30 に 92 BPM・ゆったり静か版へ更新）。
+        /// 6/8拍子・30小節（約58.70秒・シームレスループ）。以前の `bgm_ex_lofi` はコレクションの「未使用」に残してある。
         /// </summary>
-        public const string RoomBgmName = "bgm_ex_lofi";
+        public const string RoomBgmName = "bgm_room";
 
         public void PlayRoomBgm()
         {
             PlayMenuBgm(RoomBgmName);
+        }
+
+        /// <summary>
+        /// 対戦相手を待っている画面（「Waiting for Opponent / あいことば待機」）の曲（2026-12-01 更新）。
+        /// REAPER上で 1(Keys)・4(Vibes) のFXをオフにし、2・3・5・6 トラックのみにしたプロジェクト状態を
+        /// そのままMP3書き出ししたもの（108 BPM・6/8拍子・30小節・50.000秒）。
+        /// </summary>
+        public const string MatchWaitingBgmName = "bgm_match_wait_reaper";
+
+        public void PlayMatchWaitingBgm()
+        {
+            PlayMenuBgm(MatchWaitingBgmName);
         }
 
         /// <summary>タイトル・部屋など、対局の外で流す曲。すでに同じ曲が流れていれば頭に戻さない。</summary>
@@ -485,8 +503,13 @@ namespace KillingMahjong.Managers
             var clip = GetPhaseBgmClip(name);
             if (clip == null) { PlayBGM(defaultBgm); return; }
 
-            // 対局の外の曲を鳴らすので、第3案が鳴っていたら畳む（待っている切り替えも消す）
+            // 対局の外の曲を鳴らすので、対局用の層・2曲・第3/4案・ドラムをすべて畳み、こもりフィルターも外す
+            StopLayeredBgm();
+            StopPairBgm();
             StopProposal3();
+            if (drumSource != null && drumSource.isPlaying) drumSource.Stop();
+            SetBgmDeepMuffle(false, 0f);
+            SetBgmFilter(false, 0f);
 
             if (bgmSource.isPlaying && bgmSource.clip == clip) return;
 
@@ -494,9 +517,17 @@ namespace KillingMahjong.Managers
             currentBgmPhase = RoundStatus.None;
             if (bgmSwapCoroutine != null) { StopCoroutine(bgmSwapCoroutine); bgmSwapCoroutine = null; }
 
+            // bgm_room <-> bgm_match_wait のように同テンポ・同サンプル数の派生曲どうしなら、
+            // 頭に戻さず同じ小節位置のままシームレスにパートを抜き差しする
+            var oldClip = bgmSource.isPlaying ? bgmSource.clip : null;
+            bool syncPosition = oldClip != null
+                                && oldClip.samples == clip.samples
+                                && SameTempo(oldClip.name, clip.name);
+            int nextSamples = (syncPosition && clip.samples > 0) ? (bgmSource.timeSamples % clip.samples) : 0;
+
             bgmSource.clip = clip;
             bgmSource.loop = true;
-            bgmSource.timeSamples = 0;
+            bgmSource.timeSamples = nextSamples;
             bgmSource.volume = BgmMaster;
             bgmSource.Play();
         }

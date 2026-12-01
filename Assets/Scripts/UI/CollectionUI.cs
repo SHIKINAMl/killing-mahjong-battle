@@ -81,14 +81,16 @@ namespace KillingMahjong.UI
 
         /// <summary>
         /// 対局の外で鳴る曲。
-        ///   bgm_ex_summer / bgm_ex_lofi  AudioManager.PlayTitleBgm / PlayRoomBgm
+        ///   bgm_ex_summer / bgm_room     AudioManager.PlayTitleBgm / PlayRoomBgm
+        ///   bgm_match_wait_reaper        AudioManager.PlayMatchWaitingBgm（対戦相手待ち）
         ///   tut_lesson                   TutorialAudioDirector の台本（契約書のあと）
         ///   tut_lesson_battle            チュートリアルの対局のあいだ（TutorialManager.Board。2026-10-23 にコレクションへ足した）
         /// </summary>
         private static readonly Track[] BgmsScenes =
         {
             new Track("Bgm", "bgm_ex_summer",    "タイトル"),
-            new Track("Bgm", "bgm_ex_lofi",      "部屋の待機"),
+            new Track("Bgm", "bgm_room",         "部屋・メインメニュー"),
+            new Track("Bgm", "bgm_match_wait_reaper", "対戦相手待ち"),
             new Track("Bgm", "tut_lesson",       "チュートリアル"),
             new Track("Bgm", "tut_lesson_battle", "チュートリアルの対局"),
             new Track("Bgm", "tut_scary_A",       "チュートリアル　正体を明かしたあと"),
@@ -278,6 +280,7 @@ namespace KillingMahjong.UI
         {
             // タイトル（旧）・打牌　激・対局（旧）は 2026-10-15 に消した（ユーザーの判断）
             new Track("Bgm", "bgm_discard",      "打牌"),
+            new Track("Bgm", "bgm_ex_lofi",      "部屋（旧 lo-fi）"),
             new Track("Bgm", "bgm_ex_glitch",    "グリッチ"),
             new Track("Bgm", "bgm_ex_midnight",  "真夜中のアーケード"),
             new Track("Bgm", "bgm_ex_fantasy",   "はるかな地平線"),

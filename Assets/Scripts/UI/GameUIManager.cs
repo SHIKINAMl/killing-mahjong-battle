@@ -139,6 +139,13 @@ namespace KillingMahjong.UI
                 // 初回の獲得までゲージ自体が作られず、対局開始時に何も見えない。
                 ScoreGauge.ResetScores();
 
+                // 対局シーンへ入った瞬間から（WebSocket の応答を待たずに）対戦相手待ち用の緊張感あるBGMへ切り替える。
+                // あとから ShowMatchmakingWaiting が届いても、PlayMenuBgm は同じ曲なら頭出しし直さない。
+                if (AudioManager.Instance != null && CurrentPhaseStatus == RoundStatus.None)
+                {
+                    AudioManager.Instance.PlayMatchWaitingBgm();
+                }
+
                 bool isDebugMode = false;
                 if (NetworkMessageHandler.Instance != null && NetworkMessageHandler.Instance.UseDebugClient)
                 {

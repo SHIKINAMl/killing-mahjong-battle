@@ -94,6 +94,11 @@ namespace KillingMahjong.Managers
 
         private void OnSceneLoaded(UnityEngine.SceneManagement.Scene scene, UnityEngine.SceneManagement.LoadSceneMode mode)
         {
+            if (scene.name == "メインメニューシーン" || scene.name == "部屋シーン")
+            {
+                PlayRoomBgm();
+                return;
+            }
             if (stopBgmOnScenes == null) return;
             foreach (var n in stopBgmOnScenes)
             {
@@ -149,11 +154,14 @@ namespace KillingMahjong.Managers
             }
             if (IsBgmPlaying) return;
 
-            // 起動時は自作のタイトルBGM（2026-09-11）。
-            // Resources/Bgm/bgm_title が無ければ従来の defaultBgm に落ちる。
+            // 起動時はシーンに応じたBGM（メインメニュー・部屋なら部屋BGM、それ以外はタイトルBGM）。
             if (UsePhaseBgm)
             {
-                PlayTitleBgm();
+                var activeScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+                if (activeScene == "メインメニューシーン" || activeScene == "部屋シーン")
+                    PlayRoomBgm();
+                else if (activeScene != "UIテストシーン")
+                    PlayTitleBgm();
             }
             else if (defaultBgm != null)
             {
