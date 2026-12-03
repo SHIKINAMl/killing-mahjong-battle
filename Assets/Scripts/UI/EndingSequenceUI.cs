@@ -36,7 +36,7 @@ namespace KillingMahjong.UI
         public bool IsCurtainClosed { get; private set; }
 
         public void Show(VictoryConfig config, TMP_FontAsset font, Action onReturnToTitle,
-            string returnText = "デバッグ部屋へ▼", bool returnOnAnyClick = false, bool fadeFromBlack = false)
+            string returnText = "メインメニューへ▼", bool returnOnAnyClick = false, bool fadeFromBlack = false)
         {
             if (background == null) Build(font);
             if (curtainRoutine != null) StopCoroutine(curtainRoutine);
@@ -204,7 +204,7 @@ namespace KillingMahjong.UI
             labelRect.anchorMin = Vector2.zero;
             labelRect.anchorMax = Vector2.one;
             labelRect.offsetMin = labelRect.offsetMax = Vector2.zero;
-            returnLabel.text = "デバッグ部屋へ▼";
+            returnLabel.text = "メインメニューへ▼";
 
             // 幕は中身の CanvasGroup に従わない別の Canvas（中身を消しても幕は見える）。一番手前
             var curtainObject = new GameObject("Curtain", typeof(RectTransform), typeof(Canvas), typeof(CanvasGroup), typeof(GraphicRaycaster));

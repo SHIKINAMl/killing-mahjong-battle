@@ -13,6 +13,9 @@ namespace KillingMahjong.UI
 
         /// <summary>チュートリアルを終えたあとに移る部屋（タイトルの「デバッグ部屋」と同じ）。2026-10-23 ユーザー指示</summary>
         public const string DebugRoomSceneName = "部屋シーン";
+
+        /// <summary>対局のエンディング（クレジット）のあとに戻るメインメニュー。2026-12-03 ユーザー指示「EDの後、デバッグ部屋に戻るのではなく、メインメニューに戻ってほしい」</summary>
+        public const string MainMenuSceneName = "メインメニューシーン";
         private const string PendingKey = "Tutorial_PendingReturn";
 
         public static void Begin(int destination)
