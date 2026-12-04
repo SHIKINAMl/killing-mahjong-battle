@@ -407,27 +407,53 @@ namespace KillingMahjong.UI
             }
             else if (data.skillType == SkillNames.Assault)
             {
-                // 同上。自分の血でベルルの契約に判を押し、差し押さえの札を相手の血の表示に貼る。札は局の終わりまで残す
-                // （印を消すのは局の頭。BoardStateManager.ClearAllBoardData）
-                if (isLocalPlayer && uiManager.PlayerInfoUI != null && uiManager.EnemyInfoUI != null)
+                // 強襲カットイン直後の3本爪斬撃＆爪痕刻印演出（2026-12-03 刷新）。
+                // 自分が撃ったときは相手の血袋を、相手が撃ったときは自分のHPメーターを直接切り裂き、局の終わりまで爪痕を残す。
+                if (isLocalPlayer && uiManager.EnemyInfoUI != null)
                 {
+                    var enemyInfo = uiManager.EnemyInfoUI;
+                    var playerAnchor = uiManager.PlayerInfoUI != null ? uiManager.PlayerInfoUI.HpGaugeAnchor : null;
                     _assaultEffect = Effects.AssaultSkillEffect.Create();
                     if (_assaultEffect != null)
                     {
-                        var enemyInfo = uiManager.EnemyInfoUI;
                         var assaultCutin = uiManager.PhaseTransitionUI;
-                        yield return _assaultEffect.Play(enemyInfo.HpGaugeAnchor, uiManager.PlayerInfoUI.HpGaugeAnchor,
+                        yield return _assaultEffect.Play(enemyInfo.HpGaugeAnchor, playerAnchor,
                             () => { if (enemyInfo != null) enemyInfo.PlayBounceAnimation(0.4f); },
-                            assaultCutin != null ? assaultCutin.PlayerCutinSprite : null);
+                            assaultCutin != null ? assaultCutin.PlayerCutinSprite : null,
+                            attachToLeft: false);
                         _assaultEffect = null;
                         if (!ownedLock.IsActive) yield break;
+                    }
+                    else
+                    {
+                        Effects.AssaultMarkUI.Show(enemyInfo.HpGaugeAnchor, attachToLeft: false);
                     }
                 }
                 else if (!isLocalPlayer && uiManager.PlayerInfoUI != null)
                 {
-                    // 相手が強襲したとき、自分のHPにも差し押さえの札を残す。
-                    // 血・コスト・使用済み判定は既存のサーバー通知処理のまま。
-                    Effects.AssaultMarkUI.Show(uiManager.PlayerInfoUI.HpGaugeAnchor, attachToLeft: true);
+                    var playerInfo = uiManager.PlayerInfoUI;
+                    var enemyAnchor = uiManager.EnemyInfoUI != null ? uiManager.EnemyInfoUI.HpGaugeAnchor : null;
+                    _assaultEffect = Effects.AssaultSkillEffect.Create();
+                    if (_assaultEffect != null)
+                    {
+                        yield return _assaultEffect.Play(playerInfo.HpGaugeAnchor, enemyAnchor,
+                            () =>
+                            {
+                                if (playerInfo != null)
+                                {
+                                    playerInfo.PlayBounceAnimation(0.4f);
+                                    HpDamageGlitch.Play(-3000, playerInfo.MaxHp);
+                                }
+                            },
+                            null,
+                            attachToLeft: true);
+                        _assaultEffect = null;
+                        if (!ownedLock.IsActive) yield break;
+                    }
+                    else
+                    {
+                        Effects.AssaultMarkUI.Show(playerInfo.HpGaugeAnchor, attachToLeft: true);
+                    }
                 }
             }
             else if (data.skillType == "mulligan")
