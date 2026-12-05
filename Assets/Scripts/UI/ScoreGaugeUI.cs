@@ -64,8 +64,8 @@ namespace KillingMahjong.UI
         [SerializeField] private int timerUrgentSeconds = 3;
         [Tooltip("残り時間の数字の倍率。字の絵は 9x12 ドットなので、整数にすると潰れない")]
         [SerializeField] private int timerDigitScale = 4;
-        [Tooltip("残り時間の数字の置き場所。画面下端の中央からのずらし(px)。卓の真ん中、相手と自分の捨て牌の間")]
-        [SerializeField] private Vector2 timerNumberOffsetFromBottom = new Vector2(0f, 170f);
+        [Tooltip("残り時間の数字の置き場所。画面下端の中央からのずらし(px)。手牌の右端の上、ろうそくのすぐ左")]
+        [SerializeField] private Vector2 timerNumberOffsetFromBottom = new Vector2(236f, 120f);
         [Tooltip("残り時間のろうそくの置き場所。画面右下からのずらし(px)。自分の血袋のすぐ左、卓の上")]
         [SerializeField] private Vector2 timerOffsetFromBottomRight = new Vector2(-87f, 92f);
         [Tooltip("ろうそくの炎が揺れる間隔(秒)")]
@@ -243,7 +243,8 @@ namespace KillingMahjong.UI
 
         /// <summary>
         /// 残り時間の数字。**数字が読めることが一番大事**（2026-12-05 ユーザー）なので、
-        /// 雀魂の見せ方（白い大きな数字を卓の真ん中に）を参考に、相手と自分の捨て牌の間に大きく出す。
+        /// 雀魂の見せ方を参考に、**手牌の右端の上**（ツモ牌の上あたり、ろうそくのすぐ左）に大きく出す。
+        /// 最初は卓の真ん中に置いたが、雀魂は右端だと指摘された（2026-12-05、画面写真つき）。
         ///
         /// 字は **Aseprite で描いたドットの数字**（9x12、白と赤の2組）を並べて出す。
         /// TMP の字に縁や影を付けると、ドットの字では中が細ったり崩れたりして読みにくかった。
