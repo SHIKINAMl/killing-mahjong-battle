@@ -23,6 +23,8 @@ namespace KillingMahjong.UI
         public bool IsRunning => isRunning;
         /// <summary>残り時間の割合（1=始まったばかり、0=時間切れ）。ろうの長さに使う。</summary>
         public float Remaining01 => timeLimit > 0f ? Mathf.Clamp01(currentTime / timeLimit) : 0f;
+        /// <summary>今回の制限時間（秒）。</summary>
+        public float TimeLimit => timeLimit;
 
         private void Awake()
         {
