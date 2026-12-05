@@ -307,6 +307,23 @@ namespace KillingMahjong.UI
                     // 決着の一瞬（勝利／敗北の判）→ 振り返りの紙。本編の決着と同じ順番（2026-12-05）
                     if (rig.enemy != null) yield return rig.enemy.PlayMatchEndReaction(EffectId != "result.verdict_win");
                     yield return Effects.MatchVerdictUI.Play(EffectId == "result.verdict_win");
+                    if (EffectId == "result.verdict_lose")
+                    {
+                        // 負けの推移（自分の満貫ロン → 相手の跳満 → 相手の役満）
+                        rig.momentum.ShowMomentum(
+                            new System.Collections.Generic.List<int> { 20000, 19000, 25000, 24500, 16000, 15000, 0 },
+                            new System.Collections.Generic.List<int> { 20000, 19000, 13000, 13500, 22000, 21000, 36000 },
+                            new[] {
+                                new Effects.MatchMomentumUI.RonMark { Index = 2, IsLocalWin = true, Rank = "満貫" },
+                                new Effects.MatchMomentumUI.RonMark { Index = 4, IsLocalWin = false, Rank = "跳満" },
+                                new Effects.MatchMomentumUI.RonMark { Index = 6, IsLocalWin = false, Rank = "役満" } });
+                        float loseShown = 0f;
+                        while (rig.momentum != null && rig.momentum.IsShowing && loseShown < 8f)
+                        { loseShown += Time.unscaledDeltaTime; yield return null; }
+                        if (rig.momentum != null && rig.momentum.IsShowing) rig.momentum.Dismiss();
+                        yield return new WaitUntil(() => rig.momentum == null || !rig.momentum.IsShowing);
+                        break;
+                    }
                     goto case "scene.momentum";
                 case "scene.momentum":
                     // 相手の満貫ロン → 流局 → 自分の跳満ロン → 賭け金 → 自分の役満ロン。吹き出しはロンの点だけに出る

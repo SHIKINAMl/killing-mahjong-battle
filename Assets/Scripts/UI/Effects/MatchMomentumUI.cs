@@ -221,6 +221,8 @@ namespace KillingMahjong.UI.Effects
             bool holdAfterDismiss = false)
         {
             this.holdAfterDismiss = holdAfterDismiss;
+            finalLocal = playerHpHistory != null && playerHpHistory.Count > 0 ? playerHpHistory[playerHpHistory.Count - 1] : 0;
+            finalEnemy = enemyHpHistory != null && enemyHpHistory.Count > 0 ? enemyHpHistory[enemyHpHistory.Count - 1] : 0;
             released = false;
             IsDismissed = false;
             // シーン上で非アクティブに置かれていると Awake が未実行なので、ここで取得しておく
@@ -523,6 +525,47 @@ namespace KillingMahjong.UI.Effects
                 paper.anchoredPosition = home;
                 if (graphContainer != null) graphContainer.anchoredPosition = graphHome;
             }
+            if (finalLocal < finalEnemy) yield return StartCoroutine(SplatterPaper());
+        }
+
+        /// <summary>
+        /// 負けたとき、はんこのあとに紙へ血が飛ぶ（2026-12-05）。絵は精算で使っている血しぶき（UI/Settlement/settlement_splatter_red）。
+        /// </summary>
+        private IEnumerator SplatterPaper()
+        {
+            if (paper == null) yield break;
+            var sprite = Resources.Load<Sprite>("UI/Settlement/settlement_splatter_red");
+            if (sprite == null) yield break;
+            // 紙の右下に大きく1つ、左下に小さく1つ（左上は「あなた」の数字にかかる）（紙の中心からの位置・紙のドット何倍か）
+            var spots = new[] { (pos: new Vector2(0.36f, -0.30f), scale: 1.6f, delay: 0f),
+                                (pos: new Vector2(-0.42f, -0.36f), scale: 0.8f, delay: 0.08f) };
+            var made = new List<RectTransform>();
+            foreach (var spot in spots)
+            {
+                var go = new GameObject("BloodSplatter", typeof(RectTransform), typeof(Image));
+                var rt = (RectTransform)go.transform;
+                rt.SetParent(paper, false);
+                rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+                rt.anchoredPosition = new Vector2(paper.rect.width * spot.pos.x, paper.rect.height * spot.pos.y);
+                rt.sizeDelta = new Vector2(sprite.rect.width, sprite.rect.height) * ArtPixel * spot.scale;
+                rt.localScale = Vector3.zero;
+                var img = go.GetComponent<Image>();
+                img.sprite = sprite;
+                img.raycastTarget = false;
+                spawnedUIElements.Add(go);
+                made.Add(rt);
+            }
+            for (int i = 0; i < made.Count; i++)
+            {
+                for (float t = 0f; t < spots[i].delay; t += Time.unscaledDeltaTime) yield return null;
+                const float PopSeconds = 0.08f;
+                for (float t = 0f; t < PopSeconds; t += Time.unscaledDeltaTime)
+                {
+                    made[i].localScale = Vector3.one * Mathf.Lerp(1.3f, 1f, t / PopSeconds);
+                    yield return null;
+                }
+                made[i].localScale = Vector3.one;
+            }
         }
 
         /// <summary>目盛りの字を置く幅（紙のドット）。線はこの右から始める。</summary>
@@ -722,14 +765,18 @@ namespace KillingMahjong.UI.Effects
         /// <summary>グラフの枠の上端から、見出しの高さまでの距離（見出しと同じ高さに並べる）。</summary>
         private const float FinalAmountAboveGraph = 40f;
 
+        /// <summary>勝った側の最後の数字の大きさ（2026-12-05。負けた側は FinalAmountFontSize のまま）。</summary>
+        private const float WinnerAmountFontSize = 50f;
+
         private void PlaceFinalAmount(string who, int amount, Color32 ink, bool left)
         {
+            bool winner = left ? finalLocal > finalEnemy : finalEnemy > finalLocal;
             var go = new GameObject(left ? "PlayerFinal" : "EnemyFinal", typeof(RectTransform), typeof(TextMeshProUGUI));
             var rect = (RectTransform)go.transform;
             rect.SetParent(graphContainer, false);
             rect.anchorMin = rect.anchorMax = new Vector2(left ? 0f : 1f, 1f);
             rect.pivot = new Vector2(left ? 0f : 1f, 0.5f);
-            rect.sizeDelta = new Vector2(200f, 64f);
+            rect.sizeDelta = winner ? new Vector2(260f, 88f) : new Vector2(200f, 64f);
             rect.anchoredPosition = new Vector2(0f, FinalAmountAboveGraph);
             spawnedUIElements.Add(go);
             finalLabels.Add(go);
@@ -738,7 +785,7 @@ namespace KillingMahjong.UI.Effects
             label.font = statusText != null && statusText.font != null ? statusText.font : KillingMahjong.UI.GameUiTypography.Body;
             // 名前は小さく、数字を大きく（縮めて見ても数字が読める。見出しの判子と横に並ぶので2段にする）
             label.text = "<size=50%>" + who + "</size>\n" + amount.ToString("N0");
-            label.fontSize = FinalAmountFontSize;
+            label.fontSize = winner ? WinnerAmountFontSize : FinalAmountFontSize;
             label.lineSpacing = -20f;
             label.color = ink;
             label.alignment = left ? TextAlignmentOptions.Left : TextAlignmentOptions.Right;
@@ -1096,12 +1143,23 @@ namespace KillingMahjong.UI.Effects
             }
         }
 
+        /// <summary>最後の血の量（あなた・あいて）。勝ち負けの色分けと、負けたときの血しぶきに使う。</summary>
+        private int finalLocal, finalEnemy;
+
         private void UpdateStatusText(List<int> pHistory, List<int> eHistory)
         {
             if (statusText == null || pHistory.Count == 0 || eHistory.Count == 0) return;
             
             int lastP = pHistory[pHistory.Count - 1];
             int lastE = eHistory[eHistory.Count - 1];
+            UpdateStatusTextBody(lastP, lastE);
+            // 決着の紙なので、はんこの色は勝ちなら青・負けなら赤に統一する（2026-12-05）
+            if (lastP > lastE) statusText.color = PlayerInk;
+            else if (lastP < lastE) statusText.color = EnemyInk;
+        }
+
+        private void UpdateStatusTextBody(int lastP, int lastE)
+        {
             
             if (lastP > lastE * 2)
             {
