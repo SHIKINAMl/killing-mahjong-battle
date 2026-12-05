@@ -305,6 +305,7 @@ namespace KillingMahjong.UI
                 case "result.verdict_win":
                 case "result.verdict_lose":
                     // 決着の一瞬（勝利／敗北の判）→ 振り返りの紙。本編の決着と同じ順番（2026-12-05）
+                    if (rig.enemy != null) yield return rig.enemy.PlayMatchEndReaction(EffectId != "result.verdict_win");
                     yield return Effects.MatchVerdictUI.Play(EffectId == "result.verdict_win");
                     goto case "scene.momentum";
                 case "scene.momentum":

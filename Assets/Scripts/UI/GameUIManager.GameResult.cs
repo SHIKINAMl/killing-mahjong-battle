@@ -174,6 +174,8 @@ namespace KillingMahjong.UI
 
             // 決着の一瞬（2026-12-05）: 振り返りの紙より前に「勝利」「敗北」を判で押す。決着のジングルもここで鳴らす
             bool verdictWon = DetermineLocalWin();
+            // 先に女の子の反応（負ければ力尽きる・勝てば高笑い）を見せてから、暗くして判を押す
+            if (enemyInfoUI != null) yield return enemyInfoUI.PlayMatchEndReaction(!verdictWon);
             yield return KillingMahjong.UI.Effects.MatchVerdictUI.Play(verdictWon);
             bool verdictPlayed = true;
 
