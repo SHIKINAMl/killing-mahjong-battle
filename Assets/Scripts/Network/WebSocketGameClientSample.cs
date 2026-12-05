@@ -550,6 +550,13 @@ public class WebSocketGameClientSample : MonoBehaviour
 
     private string NormalizeServerUrl(string rawUrl)
     {
+#if UNITY_EDITOR
+        // エディタでだけ、繋ぐ先を一時的に差し替えられる（EditorPrefs "KM.ServerUrlOverride"）。
+        // 手元で動かしたサーバー（ws://127.0.0.1:8765）で画面を録るときに使う。
+        // シーンや Prefab の serverUrl を書き換えずに済み、消し忘れても本番ビルドには入らない。
+        string editorOverride = UnityEditor.EditorPrefs.GetString("KM.ServerUrlOverride", "");
+        if (!string.IsNullOrWhiteSpace(editorOverride)) rawUrl = editorOverride;
+#endif
         if (string.IsNullOrWhiteSpace(rawUrl))
         {
             return "wss://jongpire.onrender.com/ws";
