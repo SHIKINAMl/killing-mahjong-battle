@@ -68,6 +68,8 @@ namespace KillingMahjong.UI
         [SerializeField] private int timerUrgentSeconds = 3;
         [Tooltip("残り時間の数字の大きさ(px)。既定フォントは10pxのドットなので、その倍数にすると潰れない")]
         [SerializeField] private float timerFontSize = 30f;
+        [Tooltip("残り時間のろうそくの置き場所。画面右下からのずらし(px)。自分の血袋のすぐ左、卓の上")]
+        [SerializeField] private Vector2 timerOffsetFromBottomRight = new Vector2(-87f, 92f);
         [Tooltip("ろうそくの炎が揺れる間隔(秒)")]
         [SerializeField] private float flameFlickerInterval = 0.14f;
 
@@ -169,41 +171,44 @@ namespace KillingMahjong.UI
             BuildStake(bar, true,  selfColor,  out _selfStakeField,  out _selfStake);
             BuildStake(bar, false, enemyColor, out _enemyStakeField, out _enemyStake);
 
-            // 残り時間は杯の真下のろうそく
-            BuildTimer(bar);
+            // 残り時間は右下、自分の血袋の左の卓に立てたろうそく（2026-12-05 に杯の下から移した）
+            BuildTimer(canvasGo.GetComponent<RectTransform>());
 
             _bar = bar;
         }
 
         /// <summary>
-        /// 残り時間のろうそく。**杯の真下、左右の賭け金の間**に置く。
+        /// 残り時間のろうそく。**画面右下、自分の血袋のすぐ左の卓の上**に立てる（2026-12-05）。
+        /// 最初は杯の真下に置いたが、女の子の頭にかかるうえ、自分の番にしか動かない時計なので、
+        /// 自分の血袋と手牌の近く（目線の近く）へ移した。緑の卓の上なので封蝋の数字が一番目立つ。
         ///
         /// 2026-09-01 からは赤い縁の四角に数字を出していたが、UIっぽいと言われ（2026-12-05）、
         /// 皿に立ったろうそくにした。手番の間は火が灯り、残り時間に合わせてろうが短くなる。
         /// 数字は横に小さく残す（ろうの長さだけでは何秒か読めないため）。
         /// 時間を数えているのは `TimerUI`。ここは `BindTimer` で受け取った値を絵にするだけ。
         /// </summary>
-        private void BuildTimer(RectTransform bar)
+        private void BuildTimer(RectTransform root)
         {
             float px = Px;
             var go = new GameObject("TimerField", typeof(RectTransform));
             var field = go.GetComponent<RectTransform>();
-            field.SetParent(bar, false);
-            field.anchorMin = field.anchorMax = new Vector2(0.5f, 0f);
-            field.pivot = new Vector2(0.5f, 1f);
-            // **数字が読めることが一番大事**（2026-12-05 ユーザー）。ろうそくは左、数字は右に大きく。
-            // 並べた全体ではなく、ろうそくが杯の真下に来るように右へずらす
+            field.SetParent(root, false);
+            field.anchorMin = field.anchorMax = new Vector2(1f, 0f);
+            field.pivot = new Vector2(1f, 0f);
+            // **数字が読めることが一番大事**（2026-12-05 ユーザー）。数字の封蝋は左、ろうそくは右。
+            // 右に血袋があるので、数字が血袋に被らないよう封蝋を内側（左）に置く
             float numberWidth = 22f * px;   // 封蝋の幅
             float candleW = 18f * px;
+            float candleX = numberWidth + 9f * px;   // ろうそくの中心
             field.sizeDelta = new Vector2(candleW + numberWidth, 30f * px);
-            field.anchoredPosition = new Vector2((candleW + numberWidth) * 0.5f - candleW * 0.5f, 1f * px);
+            field.anchoredPosition = timerOffsetFromBottomRight;
 
             // 皿（18x8）
             var dish = MakeImage("Dish", field, Art("timer_candle_dish"));
             dish.rectTransform.anchorMin = dish.rectTransform.anchorMax = Vector2.zero;
             dish.rectTransform.pivot = new Vector2(0.5f, 0f);
             dish.rectTransform.sizeDelta = new Vector2(18f * px, 8f * px);
-            dish.rectTransform.anchoredPosition = new Vector2(9f * px, 0f);
+            dish.rectTransform.anchoredPosition = new Vector2(candleX, 0f);
 
             // ろう（8x16）。下から上へ縮む
             _candleWax = MakeImage("Wax", field, Art("timer_candle_wax"));
@@ -211,7 +216,7 @@ namespace KillingMahjong.UI
             wrt.anchorMin = wrt.anchorMax = Vector2.zero;
             wrt.pivot = new Vector2(0.5f, 0f);
             wrt.sizeDelta = new Vector2(8f * px, 16f * px);
-            wrt.anchoredPosition = new Vector2(9f * px, 4f * px);
+            wrt.anchoredPosition = new Vector2(candleX, 4f * px);
             _candleWax.type = Image.Type.Filled;
             _candleWax.fillMethod = Image.FillMethod.Vertical;
             _candleWax.fillOrigin = (int)Image.OriginVertical.Bottom;
@@ -236,7 +241,7 @@ namespace KillingMahjong.UI
             srt.anchorMin = srt.anchorMax = Vector2.zero;
             srt.pivot = new Vector2(0f, 0.5f);
             srt.sizeDelta = new Vector2(22f * px, 18f * px);
-            srt.anchoredPosition = new Vector2(candleW, 12f * px);
+            srt.anchoredPosition = new Vector2(0f, 12f * px);
             _timerSeal = seal.gameObject;
 
             var textGo = new GameObject("Value", typeof(RectTransform));
@@ -318,7 +323,7 @@ namespace KillingMahjong.UI
             if (_timerSeal != null && _timerSeal.activeSelf != showNumber) _timerSeal.SetActive(showNumber);
             float px = Px;
             // 炎の芯（下2ドット）がろうの頭に刺さる位置
-            _candleFlame.rectTransform.anchoredPosition = new Vector2(9f * px, (4f + 16f * wax - 3f) * px);
+            _candleFlame.rectTransform.anchoredPosition = new Vector2(22f * px + 9f * px, (4f + 16f * wax - 3f) * px);
 
             // 残りわずかは赤くして、秒が変わるたびに跳ねる（読み落とさないように）
             if (_timerText != null && running)
