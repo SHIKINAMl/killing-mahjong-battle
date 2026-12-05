@@ -172,6 +172,11 @@ namespace KillingMahjong.UI
             // 決着したら瀕死ビネットを消す（結果画面より手前に描画されるため）
             if (playerInfoUI != null) playerInfoUI.StopHeartbeatEffect();
 
+            // 決着の一瞬（2026-12-05）: 振り返りの紙より前に「勝利」「敗北」を判で押す。決着のジングルもここで鳴らす
+            bool verdictWon = DetermineLocalWin();
+            yield return KillingMahjong.UI.Effects.MatchVerdictUI.Play(verdictWon);
+            bool verdictPlayed = true;
+
             // 戦況グラフの表示（履歴が2件以上あれば表示）
             if (matchMomentumUI != null && playerHpHistory.Count >= 2)
             {
@@ -194,7 +199,7 @@ namespace KillingMahjong.UI
             {
                 victoryUI.PlayAnimation(
                     isWin ? VictoryType.NormalVictory : VictoryType.NormalDefeat,
-                    LocalFinalScore, EnemyFinalScore);
+                    LocalFinalScore, EnemyFinalScore, playJingle: !verdictPlayed);
                 yield return null; // 幕が出てから測る
                 float limit = Time.unscaledTime + 3f;
                 while (!victoryUI.IsEndingCurtainClosed && Time.unscaledTime < limit) yield return null;

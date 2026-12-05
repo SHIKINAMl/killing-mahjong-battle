@@ -83,6 +83,8 @@ namespace KillingMahjong.UI
             new Entry("ron.stream_enemy", "ロン・清算", "相手のロン：卓の血だまりからホースで血が流れ込む", "RonAnimationUI.PreviewStreamDrain", unused: true),
             new Entry("settlement.local", "ロン・清算", "自分が得る血の表示", "PhaseTransitionUI.PlayScoreSettlementAnimation", unused: true),
             new Entry("settlement.enemy", "ロン・清算", "相手が得る血の表示", "PhaseTransitionUI.PlayScoreSettlementAnimation", unused: true),
+            new Entry("result.verdict_win", "勝敗・ED", "決着の一瞬：勝利の判 → 振り返りの紙", "MatchVerdictUI.Play"), // 2026-12-05
+            new Entry("result.verdict_lose", "勝敗・ED", "決着の一瞬：敗北の判 → 振り返りの紙", "MatchVerdictUI.Play"), // 2026-12-05
             new Entry("ending.normal_win", "勝敗・ED", "通常勝利（現在は共通EDの仮内容）", "EndingSequenceUI.Show"),
             new Entry("ending.normal_lose", "勝敗・ED", "通常敗北：本文 → DEAD END → クレジット", "EndingSequenceUI.Show"),
             new Entry("ending.special_win", "勝敗・ED", "点数勝利（現在は共通EDの仮内容）", "EndingSequenceUI.Show"),

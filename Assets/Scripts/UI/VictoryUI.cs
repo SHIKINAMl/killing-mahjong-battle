@@ -58,7 +58,7 @@ namespace KillingMahjong.UI
             PlayAnimation(type, UnknownScore, UnknownScore);
         }
 
-        public void PlayAnimation(VictoryType type, int localScore, int enemyScore)
+        public void PlayAnimation(VictoryType type, int localScore, int enemyScore, bool playJingle = true)
         {
             // special_victory_won に続いて game_end が届いてもEDを再開しない。
             if (resultRecorded) return;
@@ -73,7 +73,8 @@ namespace KillingMahjong.UI
 
             bool won = type == VictoryType.NormalVictory || type == VictoryType.SpecialVictory;
             // 決着のジングル（2026-10-19）
-            if (KillingMahjong.Managers.AudioManager.Instance != null)
+            // 本編では決着の一瞬（MatchVerdictUI）で先に鳴らすので、ここでは鳴らさない（2026-12-05）
+            if (playJingle && KillingMahjong.Managers.AudioManager.Instance != null)
                 KillingMahjong.Managers.AudioManager.Instance.PlayMatchEndJingle(won);
 
             if (won)

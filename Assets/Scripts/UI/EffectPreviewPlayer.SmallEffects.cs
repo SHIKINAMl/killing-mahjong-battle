@@ -302,6 +302,11 @@ namespace KillingMahjong.UI
                     var zoom = rig.viewCamera.gameObject.AddComponent<CameraZoomController>();
                     yield return zoom.ZoomToTargetRoutine(rig.character.transform); yield return new WaitForSeconds(1f);
                     yield return zoom.ResetZoomRoutine(); break;
+                case "result.verdict_win":
+                case "result.verdict_lose":
+                    // 決着の一瞬（勝利／敗北の判）→ 振り返りの紙。本編の決着と同じ順番（2026-12-05）
+                    yield return Effects.MatchVerdictUI.Play(EffectId == "result.verdict_win");
+                    goto case "scene.momentum";
                 case "scene.momentum":
                     // 相手の満貫ロン → 流局 → 自分の跳満ロン → 賭け金 → 自分の役満ロン。吹き出しはロンの点だけに出る
                     rig.momentum.ShowMomentum(
