@@ -26,6 +26,8 @@ namespace KillingMahjong.UI.Effects
         private const float OffscreenDots = 120f;
 
         private RectTransform curtainLeft, curtainRight, shukyoku, happyo, girl;
+        /// <summary>上の飾り幕・看板（板＋字）・開いた幕を留めるタッセル（2026-12-05「もう少しリッチに」で足した）。</summary>
+        private RectTransform valance, sign, board, tieLeft, tieRight;
         private Image curtainLeftImage, curtainRightImage, girlBody, girlFace;
         private Sprite[] lefts, rights;
         private Canvas girlCanvas;
@@ -117,9 +119,43 @@ namespace KillingMahjong.UI.Effects
             curtainRight = curtainRightImage.rectTransform; Stretch(curtainRight);
             SetCurtainShift(OffscreenDots);
 
+            // 開いた幕を留める金のタッセル（開いたときだけ）
+            var tieSprite = Resources.Load<Sprite>(Dir + "curtain_tieback");
+            tieLeft = NewImage("TieLeft", curtainCanvas.transform, tieSprite).rectTransform;
+            // 開いた幕の内側の端（絵の x=105 / 290 を OpenShiftDots だけ外へ寄せた所）に巻き付ける
+            float tieW = tieSprite != null ? tieSprite.rect.width : 0f;
+            PlaceArt(tieLeft, tieSprite, 105f - OpenShiftDots + 2f - tieW, 160f);
+            tieRight = NewImage("TieRight", curtainCanvas.transform, tieSprite).rectTransform;
+            PlaceArt(tieRight, tieSprite, 290f + OpenShiftDots - 2f, 160f);
+            tieRight.pivot = new Vector2(0.5f, 1f);
+            tieRight.anchoredPosition += new Vector2(tieRight.sizeDelta.x * 0.5f, 0f);
+            tieRight.localScale = new Vector3(-1f, 1f, 1f);
+            tieLeft.gameObject.SetActive(false);
+            tieRight.gameObject.SetActive(false);
+
+            // 上の飾り幕（波の縁＋金の縁）。幕と一緒に上から下りてきて、開いたあとも残る
+            var valanceSprite = Resources.Load<Sprite>(Dir + "curtain_valance");
+            valance = NewImage("Valance", curtainCanvas.transform, valanceSprite).rectTransform;
+            valance.anchorMin = new Vector2(0f, 1f); valance.anchorMax = new Vector2(1f, 1f);
+            valance.pivot = new Vector2(0.5f, 1f);
+            valance.sizeDelta = new Vector2(0f, (valanceSprite != null ? valanceSprite.rect.height : 40f) * Px);
+            valance.anchoredPosition = new Vector2(0f, valance.sizeDelta.y);
+
+            // 看板: 板（開いてから出す）と「結果はっぴょー」の字。字の中心が画面の中心（絵の 200,150）
+            sign = new GameObject("Sign", typeof(RectTransform)).GetComponent<RectTransform>();
+            sign.SetParent(curtainCanvas.transform, false);
+            sign.anchorMin = sign.anchorMax = new Vector2(0.5f, 0.5f);
+            sign.sizeDelta = Vector2.zero;
+            sign.anchoredPosition = Vector2.zero;
+            var boardSprite = Resources.Load<Sprite>(Dir + "result_board");
+            board = NewImage("Board", sign, boardSprite).rectTransform;
+            board.anchorMin = board.anchorMax = new Vector2(0.5f, 0.5f);
+            board.sizeDelta = boardSprite != null ? new Vector2(boardSprite.rect.width, boardSprite.rect.height) * Px : Vector2.zero;
+            board.gameObject.SetActive(false);
             var happyoSprite = Resources.Load<Sprite>(Dir + "result_happyo");
-            happyo = NewImage("Happyo", curtainCanvas.transform, happyoSprite).rectTransform;
-            PlaceArt(happyo, happyoSprite, 79f, 125f);
+            happyo = NewImage("Happyo", sign, happyoSprite).rectTransform;
+            happyo.anchorMin = happyo.anchorMax = new Vector2(0.5f, 0.5f);
+            happyo.sizeDelta = happyoSprite != null ? new Vector2(happyoSprite.rect.width, happyoSprite.rect.height) * Px : Vector2.zero;
             happyo.gameObject.SetActive(false);
         }
 
@@ -163,12 +199,16 @@ namespace KillingMahjong.UI.Effects
 
             // 画面の外から、閉じ始めの絵の位置まで滑らせる
             const float SlideSeconds = 0.15f;
+            float valanceUp = valance.sizeDelta.y;
             for (float t = 0f; t < SlideSeconds; t += Time.unscaledDeltaTime)
             {
-                SetCurtainShift(Mathf.Lerp(OffscreenDots, 0f, t / SlideSeconds));
+                float k = t / SlideSeconds;
+                SetCurtainShift(Mathf.Lerp(OffscreenDots, 0f, k));
+                valance.anchoredPosition = new Vector2(0f, Mathf.Round(Mathf.Lerp(valanceUp, 0f, k) / Px) * Px);
                 yield return null;
             }
             SetCurtainShift(0f);
+            valance.anchoredPosition = Vector2.zero;
             for (int i = 1; i < 4; i++)
             {
                 yield return Wait(FrameSeconds);
@@ -199,14 +239,16 @@ namespace KillingMahjong.UI.Effects
             }
             girlCanvas.gameObject.SetActive(true);
 
-            Vector2 happyoFrom = happyo.anchoredPosition;
-            Vector2 happyoTo = new Vector2(happyoFrom.x * 0.8f, (150f - 6f) * Px);
+            // 字は上へ上がって、飾り幕に掛かった看板になる（板はここで出す）
+            Vector2 signFrom = sign.anchoredPosition;
+            Vector2 signTo = new Vector2(0f, (150f - SignCenterY) * Px);
+            board.gameObject.SetActive(true);
             for (int i = 2; i >= 0; i--)
             {
                 SetCurtainFrame(i);
                 float k = (3 - i) / 3f;
-                happyo.anchoredPosition = Vector2.Lerp(happyoFrom, happyoTo, k);
-                happyo.localScale = Vector3.one * Mathf.Lerp(1f, 0.8f, k);
+                sign.anchoredPosition = Vector2.Lerp(signFrom, signTo, k);
+                sign.localScale = Vector3.one * Mathf.Lerp(1f, SignScale, k);
                 yield return Wait(FrameSeconds);
             }
             const float TieSeconds = 0.2f;
@@ -216,6 +258,26 @@ namespace KillingMahjong.UI.Effects
                 yield return null;
             }
             SetCurtainShift(OpenShiftDots);
+            tieLeft.gameObject.SetActive(true);
+            tieRight.gameObject.SetActive(true);
+            StartCoroutine(Pop(tieLeft, 1.4f));
+            StartCoroutine(PopMirrored(tieRight, 1.4f));
+        }
+
+        /// <summary>開いたあとの看板の大きさと高さ（絵のドット。飾り幕に掛かり、紙の見出しにかからない所）。</summary>
+        private const float SignScale = 0.55f;
+        private const float SignCenterY = 22f;
+
+        private static IEnumerator PopMirrored(RectTransform rt, float from)
+        {
+            const float Seconds = 0.1f;
+            for (float t = 0f; t < Seconds; t += Time.unscaledDeltaTime)
+            {
+                float k = Mathf.Lerp(from, 1f, t / Seconds);
+                rt.localScale = new Vector3(-k, k, 1f);
+                yield return null;
+            }
+            rt.localScale = new Vector3(-1f, 1f, 1f);
         }
 
         private void OnRonReached(bool localWin)
