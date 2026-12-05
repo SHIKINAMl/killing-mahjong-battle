@@ -19,6 +19,11 @@ namespace KillingMahjong.UI
         private Color originalTextColor = Color.black; // デフォルトの色
         private bool isInitialized = false;
 
+        /// <summary>数えている最中か。上のゲージのろうそく（ScoreGaugeUI）が火を灯すかどうかに使う。</summary>
+        public bool IsRunning => isRunning;
+        /// <summary>残り時間の割合（1=始まったばかり、0=時間切れ）。ろうの長さに使う。</summary>
+        public float Remaining01 => timeLimit > 0f ? Mathf.Clamp01(currentTime / timeLimit) : 0f;
+
         private void Awake()
         {
             Initialize();

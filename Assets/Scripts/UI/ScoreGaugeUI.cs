@@ -16,7 +16,10 @@ namespace KillingMahjong.UI
     /// ここは受け取った額を積んで見せるだけ。
     /// サーバーが獲得での決着に対応するまでは、表示のみが先行する状態になる。
     ///
-    /// 専用の画像アセットは使わず、実行時に組み立てる。
+    /// 見た目は Aseprite で描いた絵（Resources/UI/ScoreGauge/、元は km-bridge/art_src/score_gauge/make_gauge.lua）。
+    /// 2026-12-05 に、黒い帯と王冠（コードで組んだ四角）を「血の入るガラス管2本と真ん中の金の杯」に描き直した
+    /// （ユーザー「見た目がUIっぽい。王冠も。このゲームの雰囲気になった絵にして」）。
+    /// 手番の残り時間は、杯の下のろうそく（ろうが短くなる）で見せる。
     /// </summary>
     public class ScoreGaugeUI : MonoBehaviour
     {
@@ -26,13 +29,13 @@ namespace KillingMahjong.UI
 
         [Header("配置")]
         [Tooltip("帯の全幅(px)。左右あわせた長さ")]
-        [SerializeField] private float barWidth = 400f;
+        [SerializeField] private float barWidth = 400f;   // 絵 200px の2倍
         [Tooltip("帯の高さ(px)")]
-        [SerializeField] private float barHeight = 26f;
+        [SerializeField] private float barHeight = 48f;   // 絵 24px の2倍
         [Tooltip("画面上端からの距離(px)")]
-        [SerializeField] private float topMargin = 14f;
-        [Tooltip("中央の王冠の大きさ(px)")]
-        [SerializeField] private float crownSize = 30f;
+        [SerializeField] private float topMargin = 6f;
+        [Tooltip("管の下に出す獲得点の数字の高さ(px)。賭け金の枠はこの下に置く")]
+        [SerializeField] private float scoreLabelHeight = 18f;
         [Header("賭け金のフィールド")]
         [Tooltip("賭け金を出す枠の幅(px)")]
         [SerializeField] private float stakeFieldWidth = 104f;
@@ -56,15 +59,21 @@ namespace KillingMahjong.UI
         [Tooltip("相手（左）")]
         [SerializeField] private Color enemyColor = new Color32(150, 32, 30, 255);
         [SerializeField] private Color backColor = new Color(0.06f, 0.06f, 0.08f, 0.85f);
-        [SerializeField] private Color crownColor = new Color32(255, 190, 40, 255);
 
-        [Tooltip("残り時間の枠の幅(px)。賭け金の枠より狭くして王冠の下に収める")]
-        [SerializeField] private float timerFieldWidth = 56f;
-
-        [Tooltip("残り時間の縁と数字の色")]
-        [SerializeField] private Color timerColor = new Color32(0xE8, 0x3A, 0x3A, 0xFF);
+        [Tooltip("残り時間の数字の色（ろうそくの横）")]
+        [SerializeField] private Color timerColor = new Color32(255, 200, 90, 255);
+        [Tooltip("ろうそくの炎が揺れる間隔(秒)")]
+        [SerializeField] private float flameFlickerInterval = 0.14f;
 
         private RectTransform _selfFill, _enemyFill;
+        private Image _selfFillImg, _enemyFillImg;
+        /// <summary>どちらかが目標に届いたとき、杯の口を満たす血。</summary>
+        private Image _cupPool;
+        private Image _candleWax, _candleFlame;
+        private Sprite _flame1, _flame2;
+        private TimerUI _timer;
+        private float _flameClock;
+        private bool _flameAlt;
         /// <summary>帯そのもの。</summary>
         private RectTransform _bar;
         private RectTransform _timerField;
@@ -77,8 +86,10 @@ namespace KillingMahjong.UI
         private Coroutine _selfAnim, _enemyAnim, _absorbAnim;
         private bool _built;
 
-        /// <summary>片側の長さ。ここいっぱいで目標到達</summary>
-        private float HalfWidth => (barWidth - crownSize) * 0.5f;
+        /// <summary>絵1ドットが画面で何pxか（絵は幅200）。</summary>
+        private float Px => barWidth / 200f;
+
+        private static Sprite Art(string name) => Resources.Load<Sprite>("UI/ScoreGauge/" + name);
 
         public int SelfScore => _selfScore;
         public int EnemyScore => _enemyScore;
@@ -135,83 +146,151 @@ namespace KillingMahjong.UI
             bar.sizeDelta = new Vector2(barWidth, barHeight);
             bar.anchoredPosition = new Vector2(0f, -topMargin);
 
-            var bg = barGo.AddComponent<Image>();
-            bg.color = backColor;
-            bg.raycastTarget = false;
-            var ol = barGo.AddComponent<Outline>();
-            ol.effectColor = Color.black;
-            ol.effectDistance = new Vector2(2f, -2f);
+            // 管2本と杯の絵。帯の黒い下地と縁取りはやめた（UIっぽさの元だった）
+            var frame = barGo.AddComponent<Image>();
+            frame.sprite = Art("score_gauge_frame");
+            frame.raycastTarget = false;
 
-            // 右＝自分、左＝相手。どちらも外側の端から中央へ伸ばす
-            BuildHalf(bar, true,  selfColor,  out _selfFill,  out _selfText);
-            BuildHalf(bar, false, enemyColor, out _enemyFill, out _enemyText);
+            // 右＝自分、左＝相手。どちらも外側の口金から杯へ向かって血が溜まる
+            BuildHalf(bar, true,  out _selfFill,  out _selfFillImg,  out _selfText);
+            BuildHalf(bar, false, out _enemyFill, out _enemyFillImg, out _enemyText);
 
-            BuildCrown(bar);
+            // 杯は血の上に重ねる（管の中身が杯の脚の後ろへ潜る）
+            BuildCup(bar);
 
-            // 賭け金は帯のすぐ下。決着でここからゲージへ吸い込まれる
+            // 賭け金は獲得点の数字のさらに下。決着でここからゲージへ吸い込まれる
             BuildStake(bar, true,  selfColor,  out _selfStakeField,  out _selfStake);
             BuildStake(bar, false, enemyColor, out _enemyStakeField, out _enemyStake);
 
-            // 残り時間は王冠の真下。賭け金2つの間に入る
+            // 残り時間は杯の真下のろうそく
             BuildTimer(bar);
 
             _bar = bar;
         }
 
         /// <summary>
-        /// 残り時間を出す枠。**王冠の真下、左右の賭け金の間**に置く（2026-09-01）。
+        /// 残り時間のろうそく。**杯の真下、左右の賭け金の間**に置く。
         ///
-        /// タイマーは元々スマホの懐中時計の文字盤に出していたが、
-        /// HPの絵を描き直したときに時計ごと無くなり、数字だけがHPの下に浮いていた。
-        /// 賭け金の枠と同じ帯・同じ作りにして、見た目を揃える。
+        /// 2026-09-01 からは赤い縁の四角に数字を出していたが、UIっぽいと言われ（2026-12-05）、
+        /// 皿に立ったろうそくにした。手番の間は火が灯り、残り時間に合わせてろうが短くなる。
+        /// 数字は横に小さく残す（ろうの長さだけでは何秒か読めないため）。
+        /// 時間を数えているのは `TimerUI`。ここは `BindTimer` で受け取った値を絵にするだけ。
         /// </summary>
         private void BuildTimer(RectTransform bar)
         {
+            float px = Px;
             var go = new GameObject("TimerField", typeof(RectTransform));
             var field = go.GetComponent<RectTransform>();
             field.SetParent(bar, false);
             field.anchorMin = field.anchorMax = new Vector2(0.5f, 0f);
             field.pivot = new Vector2(0.5f, 1f);
-            field.sizeDelta = new Vector2(timerFieldWidth, stakeFieldHeight);
-            field.anchoredPosition = new Vector2(0f, -stakeGap);
+            field.sizeDelta = new Vector2(18f * px, 30f * px);
+            field.anchoredPosition = new Vector2(0f, 1f * px);
 
-            // 賭け金の枠と同じ作り。外を縁の色、内を暗く塗る
-            var border = go.AddComponent<Image>();
-            border.color = timerColor;
-            border.raycastTarget = false;
+            // 皿（18x8）
+            var dish = MakeImage("Dish", field, Art("timer_candle_dish"));
+            dish.rectTransform.anchorMin = dish.rectTransform.anchorMax = new Vector2(0.5f, 0f);
+            dish.rectTransform.pivot = new Vector2(0.5f, 0f);
+            dish.rectTransform.sizeDelta = new Vector2(18f * px, 8f * px);
+            dish.rectTransform.anchoredPosition = Vector2.zero;
 
-            var innerGo = new GameObject("Inner", typeof(RectTransform));
-            var inner = innerGo.GetComponent<RectTransform>();
-            inner.SetParent(field, false);
-            inner.anchorMin = Vector2.zero;
-            inner.anchorMax = Vector2.one;
-            inner.offsetMin = new Vector2(2f, 2f);
-            inner.offsetMax = new Vector2(-2f, -2f);
-            var innerImg = innerGo.AddComponent<Image>();
-            innerImg.color = backColor;
-            innerImg.raycastTarget = false;
+            // ろう（8x16）。下から上へ縮む
+            _candleWax = MakeImage("Wax", field, Art("timer_candle_wax"));
+            var wrt = _candleWax.rectTransform;
+            wrt.anchorMin = wrt.anchorMax = new Vector2(0.5f, 0f);
+            wrt.pivot = new Vector2(0.5f, 0f);
+            wrt.sizeDelta = new Vector2(8f * px, 16f * px);
+            wrt.anchoredPosition = new Vector2(0f, 4f * px);
+            _candleWax.type = Image.Type.Filled;
+            _candleWax.fillMethod = Image.FillMethod.Vertical;
+            _candleWax.fillOrigin = (int)Image.OriginVertical.Bottom;
+            _candleWax.fillAmount = 1f;
+            // 皿の上に描き直す（皿の縁がろうの根元に被らないように順番を入れ替え）
+            dish.transform.SetAsLastSibling();
+
+            // 炎（7x9、2コマで揺らす）。ろうの頭に付いて下がっていく
+            _flame1 = Art("timer_candle_flame1");
+            _flame2 = Art("timer_candle_flame2");
+            _candleFlame = MakeImage("Flame", field, _flame1);
+            var frt = _candleFlame.rectTransform;
+            frt.anchorMin = frt.anchorMax = new Vector2(0.5f, 0f);
+            frt.pivot = new Vector2(0.5f, 0f);
+            frt.sizeDelta = new Vector2(7f * px, 9f * px);
+            _candleFlame.gameObject.SetActive(false);
 
             var textGo = new GameObject("Value", typeof(RectTransform));
             var trt = textGo.GetComponent<RectTransform>();
             trt.SetParent(field, false);
-            trt.anchorMin = trt.anchorMax = new Vector2(0.5f, 0.5f);
-            trt.pivot = new Vector2(0.5f, 0.5f);
-            trt.sizeDelta = new Vector2(timerFieldWidth - 8f, stakeFieldHeight);
-            trt.anchoredPosition = Vector2.zero;
+            trt.anchorMin = trt.anchorMax = new Vector2(1f, 0f);
+            trt.pivot = new Vector2(0f, 0f);
+            trt.sizeDelta = new Vector2(30f, 18f);
+            trt.anchoredPosition = new Vector2(-2f * px, 5f * px);
 
             _timerText = textGo.AddComponent<TextMeshProUGUI>();
             _timerText.text = "";           // 動いていない間は空
             _timerText.color = timerColor;
-            _timerText.alignment = TextAlignmentOptions.Center;
+            _timerText.alignment = TextAlignmentOptions.Left;
             _timerText.raycastTarget = false;
             _timerText.enableAutoSizing = true;
             _timerText.fontSizeMin = 11f;
-            _timerText.fontSizeMax = 18f;
+            _timerText.fontSizeMax = 16f;
             _timerText.fontMaterial.EnableKeyword("OUTLINE_ON");
             _timerText.outlineColor = Color.black;
-            _timerText.outlineWidth = 0.2f;
+            _timerText.outlineWidth = 0.22f;
 
             _timerField = field;
+            UpdateCandle();
+        }
+
+        private static Image MakeImage(string name, Transform parent, Sprite sprite)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            var img = go.AddComponent<Image>();
+            img.sprite = sprite;
+            img.raycastTarget = false;
+            return img;
+        }
+
+        /// <summary>
+        /// 残り時間を数える `TimerUI` をつなぐ。ろうの長さと炎はこれを見て毎フレーム描く。
+        /// </summary>
+        public void BindTimer(TimerUI timer)
+        {
+            EnsureBuilt();
+            _timer = timer;
+            UpdateCandle();
+        }
+
+        private void Update()
+        {
+            if (_candleWax == null) return;
+            UpdateCandle();
+            if (_candleFlame != null && _candleFlame.gameObject.activeSelf)
+            {
+                _flameClock += Time.unscaledDeltaTime;
+                if (_flameClock >= flameFlickerInterval)
+                {
+                    _flameClock = 0f;
+                    _flameAlt = !_flameAlt;
+                    _candleFlame.sprite = _flameAlt ? _flame2 : _flame1;
+                }
+            }
+        }
+
+        /// <summary>手番の間だけ火を灯し、残りに合わせてろうを縮める。止まっている間は火の消えた長いろうそく。</summary>
+        private void UpdateCandle()
+        {
+            if (_candleWax == null) return;
+            bool running = _timer != null && _timer.IsRunning;
+            // 最後まで燃え尽きると皿だけになって何の絵か分からないので、根元は少し残す
+            float wax = running ? Mathf.Lerp(0.2f, 1f, _timer.Remaining01) : 1f;
+            _candleWax.fillAmount = wax;
+            if (_candleFlame == null) return;
+            if (_candleFlame.gameObject.activeSelf != running) _candleFlame.gameObject.SetActive(running);
+            float px = Px;
+            // 炎の芯（下2ドット）がろうの頭に刺さる位置
+            _candleFlame.rectTransform.anchoredPosition = new Vector2(0f, (4f + 16f * wax - 3f) * px);
         }
 
         /// <summary>
@@ -249,7 +328,7 @@ namespace KillingMahjong.UI
             field.anchorMin = field.anchorMax = new Vector2(isRight ? 1f : 0f, 0f);
             field.pivot = new Vector2(isRight ? 1f : 0f, 1f);
             field.sizeDelta = new Vector2(stakeFieldWidth, stakeFieldHeight);
-            field.anchoredPosition = new Vector2(isRight ? -stakeInset : stakeInset, -stakeGap);
+            field.anchoredPosition = new Vector2(isRight ? -stakeInset : stakeInset, -(stakeGap + scoreLabelHeight));
 
             // 外枠を持ち主の色、内側を暗く塗って縁取りにする
             var border = go.AddComponent<Image>();
@@ -290,138 +369,75 @@ namespace KillingMahjong.UI
             label.outlineWidth = 0.2f;
         }
 
-        private void BuildHalf(RectTransform bar, bool isRight, Color fillColor,
-                               out RectTransform fill, out TextMeshProUGUI label)
+        /// <summary>
+        /// 片側の管の中身（血）と、管の下の獲得点の数字。
+        /// 血は外側の口金から杯へ向かって溜まる（Image の Filled で長さを変える）。
+        /// </summary>
+        private void BuildHalf(RectTransform bar, bool isRight,
+                               out RectTransform fill, out Image fillImg, out TextMeshProUGUI label)
         {
-            var halfGo = new GameObject(isRight ? "SelfHalf" : "EnemyHalf", typeof(RectTransform));
-            var half = halfGo.GetComponent<RectTransform>();
-            half.SetParent(bar, false);
-            half.anchorMin = half.anchorMax = new Vector2(isRight ? 1f : 0f, 0.5f);
-            half.pivot = new Vector2(isRight ? 1f : 0f, 0.5f);
-            half.sizeDelta = new Vector2(HalfWidth, barHeight - 6f);
-            half.anchoredPosition = new Vector2(isRight ? -3f : 3f, 0f);
-
-            // 伸びる部分。外側の端に貼り付けて、中央へ向かって長くする
-            var fillGo = new GameObject("Fill", typeof(RectTransform));
+            float px = Px;
+            // 管の中は、絵の x=9..94（相手）／105..190（自分）、y=8..15
+            var fillGo = new GameObject(isRight ? "SelfBlood" : "EnemyBlood", typeof(RectTransform));
             fill = fillGo.GetComponent<RectTransform>();
-            fill.SetParent(half, false);
-            fill.anchorMin = new Vector2(isRight ? 1f : 0f, 0f);
-            fill.anchorMax = new Vector2(isRight ? 1f : 0f, 1f);
-            fill.pivot = new Vector2(isRight ? 1f : 0f, 0.5f);
-            fill.anchoredPosition = Vector2.zero;
-            fill.sizeDelta = new Vector2(0f, 0f);
+            fill.SetParent(bar, false);
+            fill.anchorMin = fill.anchorMax = new Vector2(0f, 1f);
+            fill.pivot = new Vector2(0f, 1f);
+            fill.sizeDelta = new Vector2(86f * px, 8f * px);
+            fill.anchoredPosition = new Vector2((isRight ? 105f : 9f) * px, -8f * px);
 
-            var fimg = fillGo.AddComponent<Image>();
-            fimg.color = fillColor;
-            fimg.raycastTarget = false;
+            fillImg = fillGo.AddComponent<Image>();
+            fillImg.sprite = Art(isRight ? "score_fill_self" : "score_fill_enemy");
+            fillImg.raycastTarget = false;
+            fillImg.type = Image.Type.Filled;
+            fillImg.fillMethod = Image.FillMethod.Horizontal;
+            fillImg.fillOrigin = isRight ? (int)Image.OriginHorizontal.Right : (int)Image.OriginHorizontal.Left;
+            fillImg.fillAmount = 0f;
 
-            // 数字は自分側の端寄せ。0 のときも必ず出すので、伸びる部分ではなく枠に置く
-            var textGo = new GameObject("Value", typeof(RectTransform));
+            // 数字は管の下、外側の口金寄せ。持ち主の字（自分／相手）は出さず、色と左右で分ける
+            var textGo = new GameObject(isRight ? "SelfValue" : "EnemyValue", typeof(RectTransform));
             var trt = textGo.GetComponent<RectTransform>();
-            trt.SetParent(half, false);
-            trt.anchorMin = Vector2.zero;
-            trt.anchorMax = Vector2.one;
-            trt.offsetMin = new Vector2(8f, 0f);
-            trt.offsetMax = new Vector2(-8f, 0f);
+            trt.SetParent(bar, false);
+            trt.anchorMin = trt.anchorMax = new Vector2(isRight ? 1f : 0f, 0f);
+            trt.pivot = new Vector2(isRight ? 1f : 0f, 1f);
+            trt.sizeDelta = new Vector2(120f, scoreLabelHeight);
+            trt.anchoredPosition = new Vector2((isRight ? -3f : 3f) * px, 2f * px);
 
             label = textGo.AddComponent<TextMeshProUGUI>();
             label.text = "0";
-            label.color = Color.white;
+            label.color = isRight ? new Color32(160, 195, 250, 255) : new Color32(240, 150, 150, 255);
             label.alignment = isRight ? TextAlignmentOptions.Right : TextAlignmentOptions.Left;
             label.raycastTarget = false;
             label.enableAutoSizing = true;
             label.fontSizeMin = 10f;
             label.fontSizeMax = 16f;
-            // 伸びた部分と重なっても読めるように縁取る
             label.fontMaterial.EnableKeyword("OUTLINE_ON");
             label.outlineColor = Color.black;
             label.outlineWidth = 0.22f;
         }
 
         /// <summary>
-        /// 中央の王冠。ここが勝利ライン（目標値）。
-        /// フォントの記号（♛）はTMPの既定フォントに無いことがあるので、
-        /// ドット絵のテクスチャを生成して貼る。専用の画像が来たらこれを差し替える。
+        /// 真ん中の金の杯。ここが勝利ライン（目標値）。2026-12-05 に王冠から差し替えた。
+        /// 血の上に重ねて描く。どちらかが届いたら、その色の血で杯の口が満ちる。
         /// </summary>
-        private void BuildCrown(RectTransform bar)
+        private void BuildCup(RectTransform bar)
         {
-            var go = new GameObject("Crown", typeof(RectTransform));
-            var rt = go.GetComponent<RectTransform>();
-            rt.SetParent(bar, false);
-            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
-            rt.pivot = new Vector2(0.5f, 0.5f);
-            // 元絵は 11x8。縦横比を保ったまま crownSize に収める
-            rt.sizeDelta = new Vector2(crownSize, crownSize * 8f / 11f);
-            rt.anchoredPosition = Vector2.zero;
+            float px = Px;
+            var cup = MakeImage("Cup", bar, Art("score_gauge_cup"));
+            var rt = cup.rectTransform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
+            rt.pivot = new Vector2(0f, 1f);
+            rt.sizeDelta = new Vector2(24f * px, 24f * px);
+            rt.anchoredPosition = new Vector2(88f * px, 0f);
 
-            var img = go.AddComponent<Image>();
-            img.sprite = BuildCrownSprite();
-            img.raycastTarget = false;
-            img.color = Color.white; // 色はテクスチャ側で塗る
-        }
-
-        /// <summary>
-        /// 11x8 のドット絵の王冠。黒フチを焼き込んである。
-        /// '#' が王冠の色、'.' が黒フチ、' ' が透明。
-        /// </summary>
-        private Sprite BuildCrownSprite()
-        {
-            string[] rows =
-            {
-                "...........",
-                ".#...#...#.",
-                ".#..###..#.",
-                ".#########.",
-                ".#########.",
-                ".#.#####.#.",
-                "..#######..",
-                "...........",
-            };
-
-            int w = rows[0].Length;
-            int h = rows.Length;
-            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false)
-            {
-                filterMode = FilterMode.Point,   // ドットをぼかさない
-                wrapMode = TextureWrapMode.Clamp
-            };
-
-            var clear = new Color(0f, 0f, 0f, 0f);
-            var px = new Color[w * h];
-            for (int y = 0; y < h; y++)
-            {
-                for (int x = 0; x < w; x++)
-                {
-                    // Texture2D は下が y=0 なので行を反転して読む
-                    char c = rows[h - 1 - y][x];
-                    px[y * w + x] = c == '#' ? crownColor : clear;
-                }
-            }
-
-            // 塗ったドットの周り1マスを黒で囲む（あとから塗ると角も拾える）
-            for (int y = 0; y < h; y++)
-            {
-                for (int x = 0; x < w; x++)
-                {
-                    if (px[y * w + x].a > 0f) continue;
-                    bool touching = false;
-                    for (int dy = -1; dy <= 1 && !touching; dy++)
-                    {
-                        for (int dx = -1; dx <= 1; dx++)
-                        {
-                            int nx = x + dx, ny = y + dy;
-                            if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
-                            char c = rows[h - 1 - ny][nx];
-                            if (c == '#') { touching = true; break; }
-                        }
-                    }
-                    if (touching) px[y * w + x] = Color.black;
-                }
-            }
-
-            tex.SetPixels(px);
-            tex.Apply();
-            return Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
+            // 杯の口（絵の x=93..106、y=2..3）
+            _cupPool = MakeImage("CupBlood", rt, Art("score_cup_self"));
+            var prt = _cupPool.rectTransform;
+            prt.anchorMin = prt.anchorMax = new Vector2(0f, 1f);
+            prt.pivot = new Vector2(0f, 1f);
+            prt.sizeDelta = new Vector2(14f * px, 2f * px);
+            prt.anchoredPosition = new Vector2(5f * px, -2f * px);
+            _cupPool.gameObject.SetActive(false);
         }
 
         /// <summary>局の決着で得た額を積む。</summary>
@@ -538,9 +554,9 @@ namespace KillingMahjong.UI
 
         private IEnumerator AbsorbRoutine(bool winnerIsSelf, int gain)
         {
-            // 吸い込み先は勝者側の半分の真ん中。TransformPoint(0) だとピボット＝外端に
-            // 飛んでしまうので、rect の中心を使ってゲージの内側へ入れる
-            var winnerHalf = (winnerIsSelf ? _selfFill : _enemyFill).parent as RectTransform;
+            // 吸い込み先は勝者側の管の真ん中。TransformPoint(0) だとピボット＝外端に
+            // 飛んでしまうので、rect の中心を使って管の内側へ入れる
+            var winnerHalf = winnerIsSelf ? _selfFill : _enemyFill;
             Vector3 targetWorld = winnerHalf.TransformPoint(winnerHalf.rect.center);
 
             // **枠は動かさない。** 中の数字だけが枠から飛び出してゲージへ吸い込まれる
@@ -601,43 +617,51 @@ namespace KillingMahjong.UI
 
         private void Refresh(bool immediate)
         {
-            SetGauge(ref _selfAnim, _selfFill, _selfText, _selfScore, immediate, "自分");
-            SetGauge(ref _enemyAnim, _enemyFill, _enemyText, _enemyScore, immediate, "相手");
+            SetGauge(ref _selfAnim, _selfFillImg, _selfText, _selfScore, immediate);
+            SetGauge(ref _enemyAnim, _enemyFillImg, _enemyText, _enemyScore, immediate);
+            RefreshCup();
         }
 
-        private void SetGauge(ref Coroutine anim, RectTransform fill, TextMeshProUGUI label, int score, bool immediate, string owner)
+        /// <summary>届いた側の色で杯の口を満たす。両方届いていれば自分の色。</summary>
+        private void RefreshCup()
+        {
+            if (_cupPool == null || targetScore <= 0) return;
+            bool self = _selfScore >= targetScore, enemy = _enemyScore >= targetScore;
+            _cupPool.gameObject.SetActive(self || enemy);
+            if (self || enemy) _cupPool.sprite = Art(self ? "score_cup_self" : "score_cup_enemy");
+        }
+
+        private void SetGauge(ref Coroutine anim, Image fill, TextMeshProUGUI label, int score, bool immediate)
         {
             if (fill == null) return;
-            // 帯の左右の数字は 0 のまま動かないことが多く、何の数字か手がかりが無かった
-            if (label != null) label.text = $"<size={OwnerLabelScale}>{owner} </size>{score}";
+            if (label != null) label.text = score.ToString("N0");
 
-            float ratio = targetScore > 0 ? Mathf.Clamp01(score / (float)targetScore) : 0f;
-            float target = HalfWidth * ratio;
+            float target = targetScore > 0 ? Mathf.Clamp01(score / (float)targetScore) : 0f;
 
             // 再生中でなければコルーチンが回らないので、その場で反映する
             if (immediate || !Application.isPlaying || !isActiveAndEnabled)
             {
-                fill.sizeDelta = new Vector2(target, fill.sizeDelta.y);
+                fill.fillAmount = target;
                 return;
             }
             if (anim != null) StopCoroutine(anim);
             anim = StartCoroutine(GrowRoutine(fill, target));
         }
 
-        private IEnumerator GrowRoutine(RectTransform fill, float target)
+        private IEnumerator GrowRoutine(Image fill, float target)
         {
-            float from = fill.sizeDelta.x;
+            float from = fill.fillAmount;
             float t = 0f;
             const float dur = 0.6f;
             while (t < dur)
             {
                 t += Time.deltaTime;
                 float p = Mathf.Clamp01(PresentationTiming.Sample(t) / dur);
-                p = 1f - Mathf.Pow(1f - p, 3f); // 勢いよく伸びて着地で緩める
-                fill.sizeDelta = new Vector2(Mathf.Lerp(from, target, p), fill.sizeDelta.y);
+                p = 1f - Mathf.Pow(1f - p, 3f); // 勢いよく溜まって着地で緩める
+                fill.fillAmount = Mathf.Lerp(from, target, p);
                 yield return null;
             }
-            fill.sizeDelta = new Vector2(target, fill.sizeDelta.y);
+            fill.fillAmount = target;
         }
 
         public void SetVisible(bool v)

@@ -204,9 +204,26 @@ namespace KillingMahjong.UI
                     // 試写のときだけ見出しの下まで下げる
                     var gaugeBar = gauge.GuideTargetRect;
                     if (gaugeBar != null) gaugeBar.anchoredPosition += new Vector2(0f, -40f);
+                    // 杯の下のろうそく（手番の残り時間）も一緒に見せる。本編と同じく TimerUI が数えて、ゲージが絵にする
+                    var previewTimer = new GameObject("PreviewTurnTimer", typeof(RectTransform)).AddComponent<TimerUI>();
+                    previewTimer.transform.SetParent(gaugeHolder.transform, false);
+                    previewTimer.BindText(gauge.TimerText);
+                    gauge.BindTimer(previewTimer);
+                    previewTimer.StartTimer(10f);
                     yield return new WaitForSeconds(1.2f);
-                    gauge.AbsorbStakesIntoGauge(true, 3000);
-                    yield return new WaitForSeconds(1.8f); break;   // 吸い込み 0.45 秒 + ゲージが伸びる 0.6 秒
+                    gauge.AbsorbStakesIntoGauge(true, 12000);
+                    yield return new WaitForSeconds(1.8f);   // 吸い込み 0.45 秒 + 血が溜まる 0.6 秒
+                    gauge.SetStakes(3000, 3000);
+                    yield return new WaitForSeconds(0.8f);
+                    gauge.AbsorbStakesIntoGauge(false, 9000);
+                    yield return new WaitForSeconds(1.8f);
+                    // 自分が 30000 に届いて、杯が自分の色の血で満ちる
+                    gauge.SetStakes(5000, 5000);
+                    yield return new WaitForSeconds(0.8f);
+                    gauge.AbsorbStakesIntoGauge(true, 20000);
+                    yield return new WaitForSeconds(3.5f);
+                    previewTimer.StopTimer();
+                    yield return new WaitForSeconds(0.8f); break;
                 case VoltageUI.RevealEffectId:
                     var voltage = VoltageUI.CreatePresentation(rig.surface);
                     scope.AddCleanup(() => { if (voltage != null) voltage.CancelRevealPresentation(); });

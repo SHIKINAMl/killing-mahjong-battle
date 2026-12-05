@@ -187,6 +187,7 @@ namespace KillingMahjong.UI
                 if (gauge != null && gauge.TimerText != null)
                 {
                     timerUI.BindText(gauge.TimerText);
+                    gauge.BindTimer(timerUI);
                     _timerMovedToGauge = true;
                 }
             }
