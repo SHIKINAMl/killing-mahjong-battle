@@ -35,16 +35,16 @@ namespace KillingMahjong.UI
         [Tooltip("画面上端からの距離(px)")]
         [SerializeField] private float topMargin = 6f;
         [Tooltip("管の下に出す獲得点の数字の高さ(px)。賭け金の枠はこの下に置く")]
-        [SerializeField] private float scoreLabelHeight = 18f;
+        [SerializeField] private float scoreLabelHeight = 26f;
         [Header("賭け金のフィールド")]
         [Tooltip("賭け金を出す枠の幅(px)")]
-        [SerializeField] private float stakeFieldWidth = 104f;
+        [SerializeField] private float stakeFieldWidth = 72f;
         [Tooltip("賭け金を出す枠の高さ(px)")]
-        [SerializeField] private float stakeFieldHeight = 24f;
+        [SerializeField] private float stakeFieldHeight = 26f;
         [Tooltip("帯の下端から枠までの隙間(px)")]
-        [SerializeField] private float stakeGap = 4f;
-        [Tooltip("帯の外端から枠までの寄せ(px)")]
-        [SerializeField] private float stakeInset = 6f;
+        [SerializeField] private float stakeGap = 2f;
+        [Tooltip("杯の中心から、賭け金のしずくまでの距離(px)")]
+        [SerializeField] private float stakeInset = 30f;
 
         [Header("吸収演出")]
         [Tooltip("賭け金がゲージへ吸い込まれるまでの秒数")]
@@ -409,58 +409,54 @@ namespace KillingMahjong.UI
         }
 
         /// <summary>
-        /// 今その人が賭けている額を出す枠。帯の下、自分の側の端に寄せて置く。
-        /// 枠の色で持ち主が分かるようにし、数字は白で大きめに出す。
-        /// 決着したらゲージへ吸い込まれるので、位置は動かす前提で持っておく。
+        /// 今その人が賭けている額。管の下、杯の寄りに「血のしずく＋数字」で出す（2026-12-05 に四角い枠と「自分／相手」の字をやめた。
+        /// プランナーのルール「UIっぽくしない・字を最小限」）。持ち主は、しずくの色（自分＝青・相手＝赤）と左右で分かる。
+        /// 決着したら数字だけがゲージへ吸い込まれるので、数字は field の中央（anchoredPosition 0）に置いておく。
         /// </summary>
         private void BuildStake(RectTransform bar, bool isRight, Color tint,
                                 out RectTransform field, out TextMeshProUGUI label)
         {
+            float px = Px;
             var go = new GameObject(isRight ? "SelfStakeField" : "EnemyStakeField", typeof(RectTransform));
             field = go.GetComponent<RectTransform>();
             field.SetParent(bar, false);
-            field.anchorMin = field.anchorMax = new Vector2(isRight ? 1f : 0f, 0f);
-            field.pivot = new Vector2(isRight ? 1f : 0f, 1f);
+            field.anchorMin = field.anchorMax = new Vector2(0.5f, 0f);
+            field.pivot = new Vector2(isRight ? 0f : 1f, 1f);
             field.sizeDelta = new Vector2(stakeFieldWidth, stakeFieldHeight);
-            field.anchoredPosition = new Vector2(isRight ? -stakeInset : stakeInset, -(stakeGap + scoreLabelHeight));
+            field.anchoredPosition = new Vector2(isRight ? stakeInset : -stakeInset, 2f * px - stakeGap);
 
-            // 外枠を持ち主の色、内側を暗く塗って縁取りにする
-            var border = go.AddComponent<Image>();
-            border.color = tint;
-            border.raycastTarget = false;
+            // しずく（杯の側に置き、数字はその外側）
+            var dropGo = new GameObject("Drop", typeof(RectTransform), typeof(Image));
+            var drt = (RectTransform)dropGo.transform;
+            drt.SetParent(field, false);
+            drt.anchorMin = drt.anchorMax = new Vector2(isRight ? 0f : 1f, 0.5f);
+            drt.pivot = new Vector2(isRight ? 0f : 1f, 0.5f);
+            drt.sizeDelta = new Vector2(9f, 12f) * px;
+            drt.anchoredPosition = Vector2.zero;
+            var drop = dropGo.GetComponent<Image>();
+            drop.sprite = Art(isRight ? "score_drop_self" : "score_drop_enemy");
+            drop.raycastTarget = false;
 
-            var innerGo = new GameObject("Inner", typeof(RectTransform));
-            var inner = innerGo.GetComponent<RectTransform>();
-            inner.SetParent(field, false);
-            inner.anchorMin = Vector2.zero;
-            inner.anchorMax = Vector2.one;
-            inner.offsetMin = new Vector2(2f, 2f);
-            inner.offsetMax = new Vector2(-2f, -2f);
-            var innerImg = innerGo.AddComponent<Image>();
-            innerImg.color = backColor;
-            innerImg.raycastTarget = false;
-
-            // 吸収演出でこの数字だけを動かすので、伸縮アンカーではなく中央固定にする。
-            // 伸縮のままだとレイアウトの再計算で位置が戻されてしまう。
             var textGo = new GameObject("Value", typeof(RectTransform));
             var trt = textGo.GetComponent<RectTransform>();
             trt.SetParent(field, false);
             trt.anchorMin = trt.anchorMax = new Vector2(0.5f, 0.5f);
             trt.pivot = new Vector2(0.5f, 0.5f);
-            trt.sizeDelta = new Vector2(stakeFieldWidth - 8f, stakeFieldHeight);
+            trt.sizeDelta = new Vector2(stakeFieldWidth - 9f * px, stakeFieldHeight);
             trt.anchoredPosition = Vector2.zero;
 
             label = textGo.AddComponent<TextMeshProUGUI>();
             label.text = "0";
             label.color = Color.white;
-            label.alignment = TextAlignmentOptions.Center;
+            label.alignment = isRight ? TextAlignmentOptions.Right : TextAlignmentOptions.Left;
+            label.margin = isRight ? new Vector4(9f * px, 0f, 0f, 0f) : new Vector4(0f, 0f, 9f * px, 0f);
             label.raycastTarget = false;
-            label.enableAutoSizing = true;
-            label.fontSizeMin = 11f;
-            label.fontSizeMax = 18f;
+            label.enableAutoSizing = false;
+            label.fontSize = 18f;
+            label.textWrappingMode = TextWrappingModes.NoWrap;
             label.fontMaterial.EnableKeyword("OUTLINE_ON");
             label.outlineColor = Color.black;
-            label.outlineWidth = 0.2f;
+            label.outlineWidth = 0.25f;
         }
 
         /// <summary>
@@ -499,15 +495,15 @@ namespace KillingMahjong.UI
 
             label = textGo.AddComponent<TextMeshProUGUI>();
             label.text = "0";
-            label.color = isRight ? new Color32(160, 195, 250, 255) : new Color32(240, 150, 150, 255);
+            label.color = isRight ? new Color32(150, 196, 255, 255) : new Color32(255, 118, 112, 255);
             label.alignment = isRight ? TextAlignmentOptions.Right : TextAlignmentOptions.Left;
             label.raycastTarget = false;
-            label.enableAutoSizing = true;
-            label.fontSizeMin = 10f;
-            label.fontSizeMax = 16f;
+            label.enableAutoSizing = false;
+            label.fontSize = 22f;
+            label.textWrappingMode = TextWrappingModes.NoWrap;
             label.fontMaterial.EnableKeyword("OUTLINE_ON");
             label.outlineColor = Color.black;
-            label.outlineWidth = 0.22f;
+            label.outlineWidth = 0.28f;
         }
 
         /// <summary>
@@ -604,17 +600,13 @@ namespace KillingMahjong.UI
             SetStakes(_selfStakeValue + player, _enemyStakeValue + enemy);
         }
 
-        /// <summary>
-        /// 数字に添える「自分／相手」の大きさ。**色と左右だけでは持ち主が伝わらない**ため、
-        /// 帯の中の数字にも文字で持ち主を入れる。体力表示（PlayerInfoUI）と同じ考え方。
-        /// </summary>
-        private const string OwnerLabelScale = "70%";
-
         private void RefreshStakes()
         {
-            // 枠は常に出しておく。賭けていないときは 0 と出す（ゲージの数字と同じ扱い）
-            if (_selfStake != null) _selfStake.text = $"<size={OwnerLabelScale}>自分 </size>{_selfStakeValue}";
-            if (_enemyStake != null) _enemyStake.text = $"<size={OwnerLabelScale}>相手 </size>{_enemyStakeValue}";
+            // 賭けていないとき（0）は、しずくごと隠す（字を最小限に。2026-12-05）
+            if (_selfStake != null) _selfStake.text = _selfStakeValue.ToString();
+            if (_enemyStake != null) _enemyStake.text = _enemyStakeValue.ToString();
+            if (_selfStakeField != null) _selfStakeField.gameObject.SetActive(_selfStakeValue > 0);
+            if (_enemyStakeField != null) _enemyStakeField.gameObject.SetActive(_enemyStakeValue > 0);
         }
 
         /// <summary>
@@ -728,7 +720,11 @@ namespace KillingMahjong.UI
         private void SetGauge(ref Coroutine anim, Image fill, TextMeshProUGUI label, int score, bool immediate)
         {
             if (fill == null) return;
-            if (label != null) label.text = score.ToString("N0");
+            if (label != null)
+            {
+                label.text = score.ToString("N0");
+                DrawScoreDigits(label, label == _selfText);
+            }
 
             float target = targetScore > 0 ? Mathf.Clamp01(score / (float)targetScore) : 0f;
 
@@ -740,6 +736,55 @@ namespace KillingMahjong.UI
             }
             if (anim != null) StopCoroutine(anim);
             anim = StartCoroutine(GrowRoutine(fill, target));
+        }
+
+        /// <summary>獲得点の数字の倍率（字の絵は 9x12 ドット）。</summary>
+        private const int ScoreDigitScale = 2;
+        private readonly System.Collections.Generic.List<Image> _selfDigitImgs = new System.Collections.Generic.List<Image>();
+        private readonly System.Collections.Generic.List<Image> _enemyDigitImgs = new System.Collections.Generic.List<Image>();
+
+        /// <summary>
+        /// 獲得点の数字を、Aseprite で描いたドットの数字で並べる（2026-12-05。フォントに縁を付けると細って灰色に見えた）。
+        /// 自分は青（score_digit_self_）、相手は赤（timer_digit_red_）。字は label の中に、外側の端へ寄せて並べる。
+        /// label（TextMeshPro）は値の置き場として残し、描画は切る。
+        /// </summary>
+        private void DrawScoreDigits(TextMeshProUGUI label, bool isRight)
+        {
+            label.enabled = false;
+            var imgs = isRight ? _selfDigitImgs : _enemyDigitImgs;
+            string t = label.text ?? "";
+            float s = ScoreDigitScale;
+            // 字ごとの幅（縁の1ドットぶん重ねて詰める）
+            float Width(char c) => (c == ',' ? 4f - 1f : 9f - 1f) * s;
+            float total = 0f;
+            foreach (char c in t) total += Width(c);
+            float x = isRight ? -total : 0f; // 右側は右端に、左側は左端にそろえる
+            int k = 0;
+            foreach (char c in t)
+            {
+                Sprite sprite = null;
+                if (c >= '0' && c <= '9') sprite = Art((isRight ? "score_digit_self_" : "timer_digit_red_") + c);
+                else if (c == ',') sprite = Art(isRight ? "score_comma_self" : "score_comma_enemy");
+                if (sprite == null) continue;
+                if (k >= imgs.Count)
+                {
+                    var go = new GameObject("Digit", typeof(RectTransform), typeof(Image));
+                    var rt0 = (RectTransform)go.transform;
+                    rt0.SetParent(label.rectTransform, false);
+                    rt0.anchorMin = rt0.anchorMax = new Vector2(isRight ? 1f : 0f, 1f);
+                    rt0.pivot = new Vector2(0f, 1f);
+                    var im = go.GetComponent<Image>();
+                    im.raycastTarget = false;
+                    imgs.Add(im);
+                }
+                var img = imgs[k++];
+                img.sprite = sprite;
+                img.rectTransform.sizeDelta = new Vector2(sprite.rect.width, sprite.rect.height) * s;
+                img.rectTransform.anchoredPosition = new Vector2(x, 0f);
+                img.gameObject.SetActive(true);
+                x += Width(c);
+            }
+            for (int i = k; i < imgs.Count; i++) imgs[i].gameObject.SetActive(false);
         }
 
         private IEnumerator GrowRoutine(Image fill, float target)
