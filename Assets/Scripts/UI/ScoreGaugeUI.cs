@@ -60,14 +60,12 @@ namespace KillingMahjong.UI
         [SerializeField] private Color enemyColor = new Color32(150, 32, 30, 255);
         [SerializeField] private Color backColor = new Color(0.06f, 0.06f, 0.08f, 0.85f);
 
-        [Tooltip("残り時間の数字の色（ろうそくの横）")]
-        [SerializeField] private Color timerColor = new Color32(255, 246, 228, 255);
-        [Tooltip("残りわずかのときの数字の色")]
-        [SerializeField] private Color timerUrgentColor = new Color32(255, 104, 88, 255);
         [Tooltip("この秒数以下になったら数字を赤くし、1秒ごとに跳ねさせる")]
         [SerializeField] private int timerUrgentSeconds = 3;
-        [Tooltip("残り時間の数字の大きさ(px)。既定フォントは10pxのドットなので、その倍数にすると潰れない")]
-        [SerializeField] private float timerFontSize = 30f;
+        [Tooltip("残り時間の数字の倍率。字の絵は 9x12 ドットなので、整数にすると潰れない")]
+        [SerializeField] private int timerDigitScale = 4;
+        [Tooltip("残り時間の数字の置き場所。画面下端の中央からのずらし(px)。卓の真ん中、相手と自分の捨て牌の間")]
+        [SerializeField] private Vector2 timerNumberOffsetFromBottom = new Vector2(0f, 170f);
         [Tooltip("残り時間のろうそくの置き場所。画面右下からのずらし(px)。自分の血袋のすぐ左、卓の上")]
         [SerializeField] private Vector2 timerOffsetFromBottomRight = new Vector2(-87f, 92f);
         [Tooltip("ろうそくの炎が揺れる間隔(秒)")]
@@ -80,7 +78,12 @@ namespace KillingMahjong.UI
         private Image _candleWax, _candleFlame;
         private Sprite _flame1, _flame2;
         private TimerUI _timer;
-        private GameObject _timerSeal;
+        private GameObject _timerNumber;
+        private RectTransform _timerDigits;
+        private Image[] _digitImages;
+        private Sprite[] _digitWhite, _digitRed;
+        private string _shownDigits;
+        private bool _shownUrgent;
         private float _flameClock;
         private bool _flameAlt;
         /// <summary>帯そのもの。</summary>
@@ -195,12 +198,10 @@ namespace KillingMahjong.UI
             field.SetParent(root, false);
             field.anchorMin = field.anchorMax = new Vector2(1f, 0f);
             field.pivot = new Vector2(1f, 0f);
-            // **数字が読めることが一番大事**（2026-12-05 ユーザー）。数字の封蝋は左、ろうそくは右。
-            // 右に血袋があるので、数字が血袋に被らないよう封蝋を内側（左）に置く
-            float numberWidth = 22f * px;   // 封蝋の幅
+            // ろうそくだけ。数字は卓の真ん中に別に出す（下の BuildTimerNumber）
             float candleW = 18f * px;
-            float candleX = numberWidth + 9f * px;   // ろうそくの中心
-            field.sizeDelta = new Vector2(candleW + numberWidth, 30f * px);
+            float candleX = 9f * px;   // ろうそくの中心
+            field.sizeDelta = new Vector2(candleW, 30f * px);
             field.anchoredPosition = timerOffsetFromBottomRight;
 
             // 皿（18x8）
@@ -234,42 +235,89 @@ namespace KillingMahjong.UI
             frt.sizeDelta = new Vector2(7f * px, 9f * px);
             _candleFlame.gameObject.SetActive(false);
 
-            // 数字の下に敷く濃い赤の封蝋（22x18）。赤い壁や黒髪の上でも数字が沈まないように。
-            // 動いていない間は数字ごと隠す
-            var seal = MakeImage("NumberSeal", field, Art("timer_number_seal"));
-            var srt = seal.rectTransform;
-            srt.anchorMin = srt.anchorMax = Vector2.zero;
-            srt.pivot = new Vector2(0f, 0.5f);
-            srt.sizeDelta = new Vector2(22f * px, 18f * px);
-            srt.anchoredPosition = new Vector2(0f, 12f * px);
-            _timerSeal = seal.gameObject;
-
-            var textGo = new GameObject("Value", typeof(RectTransform));
-            var trt = textGo.GetComponent<RectTransform>();
-            trt.SetParent(srt, false);
-            trt.anchorMin = Vector2.zero;
-            trt.anchorMax = Vector2.one;
-            trt.offsetMin = new Vector2(0f, 1f * px);
-            trt.offsetMax = Vector2.zero;
-
-            _timerText = textGo.AddComponent<TextMeshProUGUI>();
-            _timerText.text = "";           // 動いていない間は空
-            _timerText.color = timerColor;
-            _timerText.alignment = TextAlignmentOptions.Center;
-            _timerText.raycastTarget = false;
-            // 自動の大きさにすると枠に合わせて縮み、読めなくなる。大きさは固定
-            _timerText.enableAutoSizing = false;
-            _timerText.fontSize = timerFontSize;
-            _timerText.enableWordWrapping = false;
-            _timerText.overflowMode = TextOverflowModes.Overflow;
-            // 縁取りは付けない。ドットの字に縁を付けると中身が細って白抜きの線に見えた。
-            // 地の封蝋で読ませ、影だけ下へずらす
-            var shadow = textGo.AddComponent<Shadow>();
-            shadow.effectColor = new Color32(24, 8, 14, 200);
-            shadow.effectDistance = new Vector2(2f, -2f);
+            BuildTimerNumber(root);
 
             _timerField = field;
             UpdateCandle();
+        }
+
+        /// <summary>
+        /// 残り時間の数字。**数字が読めることが一番大事**（2026-12-05 ユーザー）なので、
+        /// 雀魂の見せ方（白い大きな数字を卓の真ん中に）を参考に、相手と自分の捨て牌の間に大きく出す。
+        ///
+        /// 字は **Aseprite で描いたドットの数字**（9x12、白と赤の2組）を並べて出す。
+        /// TMP の字に縁や影を付けると、ドットの字では中が細ったり崩れたりして読みにくかった。
+        /// `TimerUI` が書き込む先の TMP は残すが描かない（enabled=false）。その文字を見て絵の数字を並べる。
+        /// 手番でない間は何も出ない。
+        /// </summary>
+        private void BuildTimerNumber(RectTransform root)
+        {
+            var go = new GameObject("TurnTimerNumber", typeof(RectTransform));
+            var rt = go.GetComponent<RectTransform>();
+            rt.SetParent(root, false);
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.sizeDelta = new Vector2(9f * timerDigitScale * 2f, 12f * timerDigitScale);
+            rt.anchoredPosition = timerNumberOffsetFromBottom;
+            _timerNumber = go;
+            _timerDigits = rt;
+
+            _digitWhite = new Sprite[10];
+            _digitRed = new Sprite[10];
+            for (int i = 0; i < 10; i++)
+            {
+                _digitWhite[i] = Art("timer_digit_" + i);
+                _digitRed[i] = Art("timer_digit_red_" + i);
+            }
+            // 秒は最大2桁
+            _digitImages = new Image[2];
+            for (int i = 0; i < 2; i++)
+            {
+                var img = MakeImage("Digit" + i, rt, null);
+                img.rectTransform.anchorMin = img.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+                img.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+                img.rectTransform.sizeDelta = new Vector2(9f * timerDigitScale, 12f * timerDigitScale);
+                img.gameObject.SetActive(false);
+                _digitImages[i] = img;
+            }
+
+            // TimerUI が書き込む先。描かずに文字だけ受け取る
+            var textGo = new GameObject("Value", typeof(RectTransform));
+            textGo.transform.SetParent(rt, false);
+            _timerText = textGo.AddComponent<TextMeshProUGUI>();
+            _timerText.text = "";
+            _timerText.raycastTarget = false;
+            _timerText.enabled = false;
+        }
+
+        /// <summary>TimerUI が書いた文字を、絵の数字に並べ直す。</summary>
+        private void RefreshTimerDigits(bool urgent)
+        {
+            if (_digitImages == null || _timerText == null) return;
+            string t = _timerText.text ?? "";
+            // 時間切れの「0」も赤（TimerUI が点滅させる場面）
+            bool red = urgent || (t == "0");
+            if (t == _shownDigits && red == _shownUrgent) return;
+            _shownDigits = t;
+            _shownUrgent = red;
+
+            int n = 0;
+            foreach (char c in t) if (c >= '0' && c <= '9') n++;
+            n = Mathf.Min(n, _digitImages.Length);
+            // 縁の1ドットぶん重ねて詰める
+            float w = (9f - 1f) * timerDigitScale;
+            float x0 = -w * (n - 1) * 0.5f;
+            int k = 0;
+            foreach (char c in t)
+            {
+                if (c < '0' || c > '9' || k >= n) continue;
+                var img = _digitImages[k];
+                img.sprite = (red ? _digitRed : _digitWhite)[c - '0'];
+                img.rectTransform.anchoredPosition = new Vector2(x0 + w * k, 0f);
+                img.gameObject.SetActive(true);
+                k++;
+            }
+            for (int i = k; i < _digitImages.Length; i++) _digitImages[i].gameObject.SetActive(false);
         }
 
         private static Image MakeImage(string name, Transform parent, Sprite sprite)
@@ -316,30 +364,25 @@ namespace KillingMahjong.UI
             // 最後まで燃え尽きると皿だけになって何の絵か分からないので、根元は少し残す
             float wax = running ? Mathf.Lerp(0.2f, 1f, _timer.Remaining01) : 1f;
             _candleWax.fillAmount = wax;
-            if (_candleFlame == null) return;
+            if (_candleFlame == null) { RefreshTimerDigits(false); return; }
             if (_candleFlame.gameObject.activeSelf != running) _candleFlame.gameObject.SetActive(running);
-            // 封蝋は数字が出ている間だけ（時間切れの「0」点滅も含む）
-            bool showNumber = _timerText != null && !string.IsNullOrEmpty(_timerText.text);
-            if (_timerSeal != null && _timerSeal.activeSelf != showNumber) _timerSeal.SetActive(showNumber);
             float px = Px;
             // 炎の芯（下2ドット）がろうの頭に刺さる位置
-            _candleFlame.rectTransform.anchoredPosition = new Vector2(22f * px + 9f * px, (4f + 16f * wax - 3f) * px);
+            _candleFlame.rectTransform.anchoredPosition = new Vector2(9f * px, (4f + 16f * wax - 3f) * px);
 
             // 残りわずかは赤くして、秒が変わるたびに跳ねる（読み落とさないように）
-            if (_timerText != null && running)
+            bool urgent = false;
+            float sc = 1f;
+            if (running)
             {
                 float remain = _timer.Remaining01 * _timer.TimeLimit;
                 int sec = Mathf.CeilToInt(remain);
-                bool urgent = sec <= timerUrgentSeconds;
-                _timerText.color = urgent ? timerUrgentColor : timerColor;
+                urgent = sec <= timerUrgentSeconds;
                 float k = urgent ? 1f - (sec - remain) : 0f;          // 秒が変わった直後が 1
-                float sc = 1f + 0.25f * k * k;
-                _timerText.rectTransform.localScale = new Vector3(sc, sc, 1f);
+                sc = 1f + 0.25f * k * k;
             }
-            else if (_timerText != null)
-            {
-                _timerText.rectTransform.localScale = Vector3.one;
-            }
+            if (_timerDigits != null) _timerDigits.localScale = new Vector3(sc, sc, 1f);
+            RefreshTimerDigits(urgent);
         }
 
         /// <summary>
@@ -352,6 +395,7 @@ namespace KillingMahjong.UI
         {
             EnsureBuilt();
             if (_timerField != null) _timerField.gameObject.SetActive(visible);
+            if (_timerNumber != null) _timerNumber.SetActive(visible);
         }
 
         /// <summary>
