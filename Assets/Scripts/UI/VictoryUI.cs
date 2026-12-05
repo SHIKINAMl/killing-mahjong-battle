@@ -73,7 +73,7 @@ namespace KillingMahjong.UI
 
             bool won = type == VictoryType.NormalVictory || type == VictoryType.SpecialVictory;
             // 決着のジングル（2026-10-19）
-            // 本編では決着の一瞬（MatchVerdictUI）で先に鳴らすので、ここでは鳴らさない（2026-12-05）
+            // 本編では決着の幕（ResultCurtainUI）が開くときに先に鳴らすので、ここでは鳴らさない（2026-12-05）
             if (playJingle && KillingMahjong.Managers.AudioManager.Instance != null)
                 KillingMahjong.Managers.AudioManager.Instance.PlayMatchEndJingle(won);
 

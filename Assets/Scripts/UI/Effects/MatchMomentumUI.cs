@@ -158,7 +158,14 @@ namespace KillingMahjong.UI.Effects
             /// <summary>線がここまで引かれたら出す（0〜1、グラフの幅で測る）。</summary>
             public float Progress;
             public float Scale;
+            public bool IsLocalWin;
         }
+
+        /// <summary>線が和了の点に届いたとき（引数はあなたの和了か）。決着の幕の女の子が跳ねるのに使う（2026-12-05）。</summary>
+        public event System.Action<bool> RonReached;
+
+        /// <summary>見出しのはんこを押し終えたとき（2026-12-05）。</summary>
+        public event System.Action HeadlineStamped;
 
         /// <summary>大差がついた点（線がここまで引かれたら派手にする）。</summary>
         private readonly List<BigSwing> bigSwings = new List<BigSwing>();
@@ -417,7 +424,10 @@ namespace KillingMahjong.UI.Effects
         private void PopRonsUpTo(float progress, ref int nextRon, KillingMahjong.Managers.AudioManager audio)
         {
             while (nextRon < ronCallouts.Count && progress >= ronCallouts[nextRon].Progress)
+            {
+                RonReached?.Invoke(ronCallouts[nextRon].IsLocalWin);
                 StartCoroutine(PopRonCallout(ronCallouts[nextRon++], audio));
+            }
         }
 
         /// <summary>線の伸びる速さの倍率。ロンの点の前後だけ下げる。</summary>
@@ -526,6 +536,7 @@ namespace KillingMahjong.UI.Effects
                 if (graphContainer != null) graphContainer.anchoredPosition = graphHome;
             }
             if (finalLocal < finalEnemy) yield return StartCoroutine(SplatterPaper());
+            HeadlineStamped?.Invoke();
         }
 
         /// <summary>
@@ -1139,7 +1150,7 @@ namespace KillingMahjong.UI.Effects
                 rt.localScale = Vector3.one * scale;
                 go.SetActive(false);
                 // 線がしずくの点（寄せる前の位置）まで引かれたら出す
-                ronCallouts.Add(new RonCallout { Rect = rt, Progress = (toLocal(grid[mark.Index]).x + width * 0.5f) / width, Scale = scale });
+                ronCallouts.Add(new RonCallout { Rect = rt, Progress = (toLocal(grid[mark.Index]).x + width * 0.5f) / width, Scale = scale, IsLocalWin = mark.IsLocalWin });
             }
         }
 

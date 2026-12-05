@@ -172,11 +172,11 @@ namespace KillingMahjong.UI
             // 決着したら瀕死ビネットを消す（結果画面より手前に描画されるため）
             if (playerInfoUI != null) playerInfoUI.StopHeartbeatEffect();
 
-            // 決着の一瞬（2026-12-05）: 振り返りの紙より前に「勝利」「敗北」を判で押す。決着のジングルもここで鳴らす
+            // 決着の幕（2026-12-05、プランナーの案）: 「終局」→ 幕が閉じる →「結果はっぴょー」→ 幕が開いて振り返りの紙と全身の女の子。
+            // 決着のジングルは幕が開くときに鳴らす
             bool verdictWon = DetermineLocalWin();
-            // 先に女の子の反応（負ければ力尽きる・勝てば高笑い）を見せてから、暗くして判を押す
-            if (enemyInfoUI != null) yield return enemyInfoUI.PlayMatchEndReaction(!verdictWon);
-            yield return KillingMahjong.UI.Effects.MatchVerdictUI.Play(verdictWon);
+            var resultCurtain = KillingMahjong.UI.Effects.ResultCurtainUI.Create();
+            yield return resultCurtain.Close();
             bool verdictPlayed = true;
 
             // 戦況グラフの表示（履歴が2件以上あれば表示）
@@ -186,12 +186,18 @@ namespace KillingMahjong.UI
                 // ワンクリックしたら次にENDING画面が移るようにして」）。紙は閉じても消さず、
                 // その上にエンディングの黒い幕を下ろし、幕が下りきってから紙を片づける（卓が一瞬見える間を作らない）。
                 matchMomentumUI.ShowMomentum(playerHpHistory, enemyHpHistory, ronHistoryMarks, holdAfterDismiss: true);
+                yield return resultCurtain.Open(verdictWon, matchMomentumUI);
                 yield return new WaitUntil(() => matchMomentumUI == null || matchMomentumUI.IsDismissed || !matchMomentumUI.IsShowing);
+            }
+            else
+            {
+                yield return resultCurtain.Open(verdictWon, null);
             }
 
             if (generation != gameResultGeneration)
             {
                 if (matchMomentumUI != null) matchMomentumUI.Release();
+                if (resultCurtain != null) resultCurtain.Release();
                 yield break;
             }
             bool isWin = DetermineLocalWin();
@@ -207,6 +213,7 @@ namespace KillingMahjong.UI
                 while (!victoryUI.IsEndingCurtainClosed && Time.unscaledTime < limit) yield return null;
             }
             if (matchMomentumUI != null) matchMomentumUI.Release();
+            if (resultCurtain != null) resultCurtain.Release();
         }
     }
 }

@@ -302,29 +302,30 @@ namespace KillingMahjong.UI
                     var zoom = rig.viewCamera.gameObject.AddComponent<CameraZoomController>();
                     yield return zoom.ZoomToTargetRoutine(rig.character.transform); yield return new WaitForSeconds(1f);
                     yield return zoom.ResetZoomRoutine(); break;
-                case "result.verdict_win":
-                case "result.verdict_lose":
-                    // 決着の一瞬（勝利／敗北の判）→ 振り返りの紙。本編の決着と同じ順番（2026-12-05）
-                    if (rig.enemy != null) yield return rig.enemy.PlayMatchEndReaction(EffectId != "result.verdict_win");
-                    yield return Effects.MatchVerdictUI.Play(EffectId == "result.verdict_win");
-                    if (EffectId == "result.verdict_lose")
-                    {
-                        // 負けの推移（自分の満貫ロン → 相手の跳満 → 相手の役満）
-                        rig.momentum.ShowMomentum(
-                            new System.Collections.Generic.List<int> { 20000, 19000, 25000, 24500, 16000, 15000, 0 },
-                            new System.Collections.Generic.List<int> { 20000, 19000, 13000, 13500, 22000, 21000, 36000 },
-                            new[] {
-                                new Effects.MatchMomentumUI.RonMark { Index = 2, IsLocalWin = true, Rank = "満貫" },
-                                new Effects.MatchMomentumUI.RonMark { Index = 4, IsLocalWin = false, Rank = "跳満" },
-                                new Effects.MatchMomentumUI.RonMark { Index = 6, IsLocalWin = false, Rank = "役満" } });
-                        float loseShown = 0f;
-                        while (rig.momentum != null && rig.momentum.IsShowing && loseShown < 8f)
-                        { loseShown += Time.unscaledDeltaTime; yield return null; }
-                        if (rig.momentum != null && rig.momentum.IsShowing) rig.momentum.Dismiss();
-                        yield return new WaitUntil(() => rig.momentum == null || !rig.momentum.IsShowing);
-                        break;
-                    }
-                    goto case "scene.momentum";
+                case "result.curtain_win":
+                case "result.curtain_lose":
+                {
+                    // 決着の幕（2026-12-05、プランナーの案）: 終局 → 幕が閉じる → 結果はっぴょー → 幕が開いて紙と全身の女の子
+                    bool curtainWon = EffectId == "result.curtain_win";
+                    var curtain = Effects.ResultCurtainUI.Create();
+                    scope.AddCleanup(() => { if (curtain != null) curtain.Release(); });
+                    yield return curtain.Close();
+                    var mine = new System.Collections.Generic.List<int> { 20000, 19000, 13000, 13500, 22000, 21000, 36000 };
+                    var theirs = new System.Collections.Generic.List<int> { 20000, 19000, 25000, 24500, 16000, 15000, 0 };
+                    rig.momentum.ShowMomentum(curtainWon ? mine : theirs, curtainWon ? theirs : mine,
+                        new[] {
+                            new Effects.MatchMomentumUI.RonMark { Index = 2, IsLocalWin = !curtainWon, Rank = "満貫" },
+                            new Effects.MatchMomentumUI.RonMark { Index = 4, IsLocalWin = curtainWon, Rank = "跳満" },
+                            new Effects.MatchMomentumUI.RonMark { Index = 6, IsLocalWin = curtainWon, Rank = "役満" } });
+                    yield return curtain.Open(curtainWon, rig.momentum);
+                    float curtainShown = 0f;
+                    while (rig.momentum != null && rig.momentum.IsShowing && curtainShown < 9f)
+                    { curtainShown += Time.unscaledDeltaTime; yield return null; }
+                    if (rig.momentum != null && rig.momentum.IsShowing) rig.momentum.Dismiss();
+                    yield return new WaitUntil(() => rig.momentum == null || !rig.momentum.IsShowing);
+                    curtain.Release();
+                    break;
+                }
                 case "scene.momentum":
                     // 相手の満貫ロン → 流局 → 自分の跳満ロン → 賭け金 → 自分の役満ロン。吹き出しはロンの点だけに出る
                     rig.momentum.ShowMomentum(
